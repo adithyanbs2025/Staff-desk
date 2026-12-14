@@ -1,0 +1,24 @@
+name: Nightly Google Sheet backup
+on:
+  schedule:
+    - cron: "0 19 * * *"    # 12:30 AM India time (the job copies yesterday's records)
+    - cron: "30 20 * * *"   # retry later if the first run failed (safe: it only copies days not yet copied)
+  workflow_dispatch: {}
+concurrency: { group: nightly, cancel-in-progress: false }
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm install --prefix scripts --no-audit --no-fund
+      - run: node scripts/nightly.mjs
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          BACKUP_SECRET: ${{ secrets.BACKUP_SECRET }}
+          GOOGLE_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_SERVICE_ACCOUNT }}
+          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
+          HALT_ON_FAIL: "false"

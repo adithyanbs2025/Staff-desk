@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101211">
+<title>വയലോരം · Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+Malayalam:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#101211;--card:#181a19;--line:#2a2d2b;--ink:#e8e6df;--mute:#a3a39b;--amb:#f5a524}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.45 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:880px;margin:0 auto;padding:0 18px 60px}
+.brand{margin:0;font:600 22px "Noto Sans Malayalam",sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:20px 0 0}header .mute{flex:1}
+nav{display:flex;gap:20px;border-bottom:1px solid #232625;margin:12px 0 20px;overflow-x:auto}
+nav button{flex:none;background:none;border:0;border-bottom:2px solid transparent;padding:10px 0;color:var(--mute);font:500 14px Inter,sans-serif;cursor:pointer;margin-bottom:-1px}
+nav .on{color:var(--ink);border-color:var(--amb)}
+.mute{color:var(--mute);font-size:14px}.m{font:500 13px "JetBrains Mono",monospace;color:var(--mute)}.a{color:var(--amb)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+.h{font:600 12px Inter,sans-serif;color:var(--mute);letter-spacing:.06em;margin:0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}.grid .card{margin:0}.grid b{display:block;font:700 24px "JetBrains Mono",monospace;margin-top:4px}
+.btn{padding:12px 20px;border:0;border-radius:10px;background:var(--amb);color:#101211;font:600 15px Inter,sans-serif;cursor:pointer;transition:transform .15s}.btn:active{transform:scale(.98)}.btn:disabled{opacity:.4}
+.gh{padding:8px 14px;border:1px solid #333836;border-radius:10px;background:transparent;color:var(--ink);font:500 14px Inter,sans-serif;cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--amb);outline-offset:2px}
+.f{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px 14px;color:var(--ink);font:400 15px Inter,sans-serif}textarea.f{min-height:100px;resize:vertical}
+label{display:block;color:var(--mute);font-size:14px;margin:14px 0 6px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #232625}.row:last-child{border:0}
+.price{width:100px;text-align:right}
+.split{display:flex;height:8px;border-radius:4px;overflow:hidden;margin:0 0 12px;background:#232625}
+.dt{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:9px}
+.panel{margin-top:12px;border:1px solid var(--amb);border-radius:12px;padding:14px}.panel p{margin:0 0 8px}
+.warn{border-color:var(--amb)}
+.login{max-width:380px;margin:12vh auto 0}
+.chips{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}.chips .on{background:var(--ink);color:#101211}
+.msg{min-height:20px;margin:10px 0 0;color:var(--amb)}
+.ok{color:#9ad39a}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script src="../config.js"></script>
+<script>
+"use strict";
+const app=document.getElementById("app");
+const rs=n=>"₹"+Number(n||0).toLocaleString("en-IN");
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const LS={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const hm=d=>new Date(d).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+const dt=d=>new Date(d).toLocaleString([],{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+const dayName=s=>new Date(s+"T00:00:00").toLocaleDateString([],{weekday:"short",day:"numeric",month:"short"});
+const istToday=()=>new Date(Date.now()+19800000).toISOString().slice(0,10);
+class NetErr extends Error{}class AuthErr extends Error{}class HaltErr extends Error{}class BizErr extends Error{}
+const S={user:LS.get("auser",null),tab:"sum",D:{},halted:null,day:istToday(),confirmDay:null,resetId:null,removeId:null,msg:"",ok:"",filter:"all",err:""};
+if(S.user&&S.user.exp<Date.now())S.user=null;
+
+async function rpc(name,args){
+  if(!window.CFG||!CFG.url)throw new Error("App is not configured (config.js is missing)");
+  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),15000);let r;
+  try{r=await fetch(CFG.url+"/rest/v1/rpc/"+name,{method:"POST",signal:ctl.signal,headers:{"Content-Type":"application/json",apikey:CFG.key,Authorization:"Bearer "+CFG.key},body:JSON.stringify(args)})}
+  catch(e){throw new NetErr("offline")}finally{clearTimeout(to)}
+  if([0,408,429,502,503,504].includes(r.status))throw new NetErr("busy");
+  let j=null;try{j=await r.json()}catch{}
+  if(r.ok)return j;
+  const m=(j&&j.message)||"",c=(j&&j.code)||"";
+  if(c==="28000"||m==="unauthorized")throw new AuthErr(m);
+  if(m==="system_halted")throw new HaltErr(m);
+  if(c==="P0001"||c==="42501")throw new BizErr(m);
+  const e=new Error(m||"Server error "+r.status);e.code=c;throw e;
+}
+async function call(n,a={}){
+  try{return await rpc(n,{p_token:S.user&&S.user.token,...a})}
+  catch(e){
+    if(e instanceof AuthErr){signOut(true);throw e}
+    if(!(e instanceof NetErr)&&!(e instanceof BizErr)&&!(e instanceof HaltErr))await fatal(n,e);
+    throw e;
+  }
+}
+async function fatal(src,err){
+  const msg=String(err&&err.message||err).slice(0,300);
+  try{const r=await rpc("report_error",{p_token:S.user&&S.user.token,p_source:"admin_"+src,p_message:msg,p_detail:{tab:S.tab,stack:String(err&&err.stack||"").slice(0,800)}});S.halted={reason:msg,ref:r.ref,at:new Date().toISOString(),by:S.user&&S.user.id}}
+  catch(e){S.halted={reason:msg,local:true,at:new Date().toISOString()}}
+  S.msg="";render();
+}
+addEventListener("error",e=>{if(/ResizeObserver|Script error/.test(e.message||""))return;fatal("js_error",e.error||new Error(e.message))});
+addEventListener("unhandledrejection",e=>{const r=e.reason;if(r instanceof NetErr||r instanceof AuthErr||r instanceof HaltErr||r instanceof BizErr)return;fatal("js_promise",r)});
+const say=(e,okmsg)=>{S.ok=okmsg||"";S.msg=e?(e instanceof NetErr?"No connection. Try again when the signal is back.":(e instanceof BizErr?e.message:"")):""};
+
+async function status(){
+  if(!S.user)return;const was=JSON.stringify(S.halted);
+  try{const s=await rpc("system_status",{p_token:S.user.token});S.halted=s.halted?{reason:s.reason,ref:s.ref,at:s.halted_at,by:s.halted_by,source:s.source}:null}catch(e){if(e instanceof AuthErr)signOut(true)}
+  if(was!==JSON.stringify(S.halted))render();
+}
+async function load(){
+  const t=S.tab;let D=S.D;
+  try{
+    if(t==="sum"){const [s,d,b]=await Promise.all([call("summary",{p_day:S.day}),call("dues_list"),call("bills_range",{p_from:S.day,p_to:S.day})]);D.sum=s;D.dues=d;D.bills=b}
+    else if(t==="buy")D.buys=await call("purchases_range",{});
+    else if(t==="menu")D.menu=await call("menu_list");
+    else if(t==="arc")D.arc=await call("archive_list");
+    else if(t==="staff")D.staff=await call("staff_list");
+    else if(t==="logs")D.logs=await call("logs_list",{p_limit:300});
+  }catch(e){say(e)}
+  render();
+}
+async function signIn(){
+  const id=document.getElementById("uid").value,pw=document.getElementById("pw").value;S.lid=id;
+  try{
+    const r=await rpc("login",{p_id:id,p_password:pw});
+    if(r.error){S.err=r.error;render();return}
+    if(r.role!=="admin"){rpc("logout",{p_token:r.token}).catch(()=>{});S.err="This is not an admin account.";render();return}
+    S.user={token:r.token,id:r.id,name:r.name,role:r.role,exp:Date.now()+13*3600e3};LS.set("auser",S.user);S.err="";
+    await status();S.tab="sum";load();
+  }catch(e){S.err=e instanceof NetErr?"No connection. Try again.":(e.message||"Could not sign in");render()}
+}
+function signOut(force){if(S.user&&!force)rpc("logout",{p_token:S.user.token}).catch(()=>{});S.user=null;LS.set("auser",null);S.D={};render()}
+
+const TABS=[["sum","Summary"],["buy","Purchases"],["menu","Menu"],["arc","Archive"],["staff","Staff"],["logs","Logs"]];
+const box=(k,l,c)=>`<div class="card"><span class="mute">${l}</span><b${c?` class="${c}"`:""}>${k}</b></div>`;
+function vSum(){
+  const s=S.D.sum,d=S.D.dues||[],b=S.D.bills||[];if(!s)return '<p class="mute">Loading…</p>';
+  const seg=[["Cash",s.cash,"#f5a524"],["Online",s.online,"#9c9f9a"],["Still to collect (this day)",s.day_due,"#4a4d4a"]],tot=seg.reduce((a,x)=>a+ +x[1],0)||1;
+  return `<div style="display:flex;gap:10px;align-items:center;margin-bottom:12px"><label for="day" style="margin:0">Day</label><input id="day" type="date" class="f" style="width:auto" value="${S.day}" max="${istToday()}"></div><div class="grid">${box(rs(s.sales),"Sales · "+s.bills+" bills")}${box(rs(s.purchases),"Purchases")}${box(rs(s.sales-s.purchases),"Profit")}${box(rs(s.pending),"Pending (all days)","a")}</div>
+  <div class="card"><p class="h">HOW MONEY CAME IN</p><div class="split">${seg.map(x=>`<i style="width:${x[1]/tot*100}%;background:${x[2]}"></i>`).join("")}</div>${seg.map(x=>`<div class="row"><span><i class="dt" style="background:${x[2]}"></i>${x[0]}</span><b class="m" style="color:var(--ink)">${rs(x[1])}</b></div>`).join("")}</div>
+  ${d.length?`<div class="card"><p class="h">PENDING BALANCES</p>${d.map(x=>`<div class="row"><span><b>${esc(x.customer_name||"Customer")}</b> <span class="m">${dt(x.created_at)} · Bill #${x.id}</span></span><b class="m a">${rs(x.due)}</b></div>`).join("")}</div>`:""}
+  <div class="card"><p class="h">BILLS · ${dayName(S.day).toUpperCase()}</p>${b.length?b.map(x=>`<div class="row"><span><b>#${x.id}</b> <span class="m">${hm(x.created_at)} · ${esc(x.staff_id)}</span><br><span class="m">${esc((x.items||[]).map(i=>i.qty+"× "+i.name).join(", "))}</span></span><span style="text-align:right"><b class="m" style="color:var(--ink)">${rs(x.total)}</b><br><span class="m ${x.due>0?"a":""}">${x.due>0?rs(x.due)+" due · "+esc(x.customer_name||""):x.method}</span></span></div>`).join(""):'<p class="mute" style="margin:0">No bills on this day.</p>'}</div>`;
+}
+function vBuy(){const b=S.D.buys||[];return `<div class="card"><p class="h">ADD PURCHASE</p><label for="pa" style="margin-top:0">Amount paid (₹)</label><input id="pa" class="f" inputmode="numeric" placeholder="e.g. 1100"><label for="pn">Note</label><textarea id="pn" class="f" placeholder="List everything bought, e.g. Chicken 5 kg, onion 3 kg, oil 2 L"></textarea><p class="msg" role="alert">${esc(S.msg)}</p><button class="btn" data-a="addbuy">Save purchase</button></div><div class="card"><p class="h">PURCHASES TODAY · ${rs(b.reduce((a,x)=>a+ +x.amount,0))}</p>${b.length?b.map(x=>`<div class="row" style="align-items:flex-start"><span style="white-space:pre-wrap;flex:1"><span class="m">${hm(x.created_at)}</span><br>${esc(x.note||"No note")}</span><span style="text-align:right"><b class="m a">${rs(x.amount)}</b><br><button class="gh" style="margin-top:6px;padding:5px 10px" data-a="delbuy" data-id="${x.id}">Remove</button></span></div>`).join(""):'<p class="mute" style="margin:0">Nothing bought yet today.</p>'}</div>`}
+function vMenu(){const m=S.D.menu||[];return `<div class="card"><p class="h">MENU AND PRICES</p>${m.filter(x=>x.active).map(x=>`<div class="row"><span>${esc(x.name)}</span><span style="display:flex;gap:8px;align-items:center"><input class="f price" data-price="${x.id}" inputmode="numeric" value="${+x.price}" aria-label="${esc(x.name)} price"><button class="gh" data-a="menurm" data-id="${x.id}">Remove</button></span></div>`).join("")}<p class="mute" style="margin:12px 0 0">Removed items disappear from the counter. Old bills keep them.</p></div><div class="card"><p class="h">ADD ITEM</p><label for="mn" style="margin-top:0">Item name</label><input id="mn" class="f"><label for="mp">Price (₹)</label><input id="mp" class="f" inputmode="numeric"><p class="msg" role="alert">${esc(S.msg)}</p><button class="btn" data-a="menuadd">Add to menu</button></div>${m.some(x=>!x.active)?`<div class="card"><p class="h">REMOVED ITEMS</p>${m.filter(x=>!x.active).map(x=>`<div class="row"><span class="mute">${esc(x.name)} · ${rs(x.price)}</span><button class="gh" data-a="menurs" data-id="${x.id}">Restore</button></div>`).join("")}</div>`:""}`}
+function vArc(){const a=S.D.arc||[],w=a.filter(x=>x.status==="copied"),c=a.filter(x=>x.status==="cleared");
+  return `<div class="card"><p class="h">GOOGLE SHEET BACKUP</p><p class="mute" style="margin:0">Every night at 12:30 AM the day's bills, items, payments, purchases and logs are copied to your Google Sheet. The day then waits here for you to clear it from the database.</p></div><div class="card"><p class="h">WAITING FOR CLEARANCE</p>${S.ok?`<p class="msg ok" role="status">${esc(S.ok)}</p>`:""}${w.length?w.map(x=>`<div style="padding:10px 0;border-bottom:1px solid #232625"><div class="row" style="border:0;padding:0"><span><b>${dayName(x.day)}</b><br><span class="m">${x.bills_count} bills · ${rs(x.sales)} sales · ${rs(x.purchases)} purchases</span><br><span class="m">Copied to Google Sheet ${dt(x.copied_at)}</span></span>${S.confirmDay===x.day?"":`<button class="gh" data-a="review" data-day="${x.day}">Review</button>`}</div>${S.confirmDay===x.day?`<div class="panel"><p><b>Clear ${dayName(x.day)}?</b></p><p class="mute">Settled bills and purchases up to this day will be deleted from the database to free space. The copy in your Google Sheet stays.</p>${+x.kept_count?`<p class="mute">${x.kept_count} pending bill${x.kept_count>1?"s":""} (${rs(x.kept_due)}) will stay until the money is received.</p>`:""}<p class="msg" role="alert">${esc(S.msg)}</p><div style="display:flex;gap:8px"><button class="gh" data-a="cancelclr">Cancel</button><button class="btn" data-a="clear" data-day="${x.day}">Approve clearance</button></div></div>`:""}</div>`).join(""):'<p class="mute" style="margin:0">Nothing waiting. New days appear here after the 12:30 AM copy.</p>'}<p class="mute" style="margin:12px 0 0">Bills with money still pending are never cleared.</p></div>${c.length?`<div class="card"><p class="h">CLEARED</p>${c.map(x=>`<div class="row"><b>${dayName(x.day)}</b><span class="m">cleared ${dt(x.cleared_at)}</span></div>`).join("")}</div>`:""}`}
+function vStaff(){const s=S.D.staff||[];return `<div class="card"><p class="h">STAFF · ${s.filter(x=>x.active&&x.role==="staff").length} ACTIVE</p>${s.filter(x=>x.active).map(x=>`<div style="padding:10px 0;border-bottom:1px solid #232625"><div class="row" style="border:0;padding:0"><span><b>${esc(x.name)}</b> <span class="m">${esc(x.id)}${x.role==="admin"?" · admin":""}</span><br><span class="m">${x.last_login?"Last sign-in "+dt(x.last_login):"Never signed in"}</span></span>${x.role==="staff"?`<span style="display:flex;gap:8px"><button class="gh" data-a="reset" data-id="${esc(x.id)}">Reset password</button><button class="gh" data-a="rmask" data-id="${esc(x.id)}">Remove</button></span>`:""}</div>${S.resetId===x.id?`<div class="panel"><label for="np" style="margin-top:0">New password for ${esc(x.name)}</label><input id="np" class="f" type="text" autocomplete="off"><p class="msg" role="alert">${esc(S.msg)}</p><div style="display:flex;gap:8px"><button class="gh" data-a="cancelst">Cancel</button><button class="btn" data-a="setpw" data-id="${esc(x.id)}">Save password</button></div></div>`:""}${S.removeId===x.id?`<div class="panel"><p><b>Remove ${esc(x.name)}?</b></p><p class="mute">They will be signed out and can't sign in again. Their past bills stay on record.</p><div style="display:flex;gap:8px"><button class="gh" data-a="cancelst">Cancel</button><button class="btn" data-a="rmgo" data-id="${esc(x.id)}">Remove</button></div></div>`:""}</div>`).join("")}</div>
+  <div class="card"><p class="h">ADD STAFF</p><label for="sn" style="margin-top:0">Name</label><input id="sn" class="f"><label for="si">Staff ID (they type this to sign in)</label><input id="si" class="f" autocapitalize="none"><label for="sp">Password (you give it to them)</label><input id="sp" class="f" type="text" autocomplete="off"><p class="msg ${S.ok?"ok":""}" role="alert">${esc(S.msg||S.ok)}</p><button class="btn" data-a="addstaff">Create account</button></div>
+  <div class="card"><p class="h">YOUR PASSWORD</p><label for="op" style="margin-top:0">Current password</label><input id="op" class="f" type="password" autocomplete="current-password"><label for="npw">New password (8+ characters)</label><input id="npw" class="f" type="password" autocomplete="new-password"><p class="msg" id="pwm" role="alert"></p><button class="gh" data-a="chpw">Change my password</button></div>`}
+function vLogs(){const l=S.D.logs||[],ch=[["all","All"],["error","Errors"],["login","Sign-ins"],["change","Changes"]];
+  const f=x=>S.filter==="all"||(S.filter==="error"&&x.level==="error")||(S.filter==="login"&&/^login|^logout/.test(x.action))||(S.filter==="change"&&/^(staff_|menu_|purchase_|archive_|system_|password_|balance_)/.test(x.action));
+  const det=x=>{const d=x.detail;if(!d)return"";return esc(Object.entries(d).filter(([k,v])=>v!==null&&typeof v!=="object").map(([k,v])=>k+": "+v).join(" · "))};
+  return `<div class="chips">${ch.map(([k,t])=>`<button class="gh ${S.filter===k?"on":""}" data-a="filter" data-k="${k}">${t}</button>`).join("")}<button class="gh" data-a="refresh">Refresh</button></div><div class="card" style="padding:4px 16px">${l.filter(f).map(x=>`<div class="row" style="align-items:flex-start"><span class="m" style="width:96px;flex:none">${dt(x.at)}</span><span style="flex:1"><b class="${x.level==="error"?"a":""}">${x.level==="error"?"ERROR ":x.level==="warn"?"WARN ":""}${esc(x.action)}</b> <span class="mute">${esc(x.staff_id||"system")}</span><br><span class="m">${det(x)}</span></span><span class="m">#${x.id}</span></div>`).join("")||'<p class="mute">No entries.</p>'}</div>`}
+function login(){return `<div class="login"><h1 class="brand" style="font-size:36px">വയലോരം</h1><p class="mute" style="margin:6px 0 24px">Admin sign in</p><label for="uid">Admin ID</label><input id="uid" class="f" autocomplete="username" autocapitalize="none" value="${esc(S.lid||"")}"><label for="pw">Password</label><input id="pw" class="f" type="password" autocomplete="current-password"><p class="msg" role="alert">${esc(S.err)}</p><button class="btn" style="width:100%" data-a="login">Sign in</button></div>`}
+function render(){
+  if(!S.user){app.innerHTML=login();const p=document.getElementById("pw");p.onkeydown=e=>{if(e.key==="Enter")signIn()};return}
+  const h=S.halted,V={sum:vSum,buy:vBuy,menu:vMenu,arc:vArc,staff:vStaff,logs:vLogs}[S.tab];
+  app.innerHTML=`<header><h1 class="brand">വയലോരം</h1><span class="mute">Admin · ${esc(S.user.name)}</span><button class="gh" data-a="out">Sign out</button></header><nav>${TABS.map(([k,t])=>`<button class="${S.tab===k?"on":""}" data-a="tab" data-t="${k}">${t}</button>`).join("")}</nav>`+
+  (h?`<div class="card warn" role="alert"><b class="a">System stopped${h.at?" · "+hm(h.at):""}</b><p class="m" style="margin:8px 0 12px;color:var(--ink)">${esc(h.reason||"Unknown error")}${h.ref?" · E-"+String(h.ref).padStart(4,"0"):""}${h.by?" · "+esc(h.by):""}</p><p class="mute" style="margin:0 0 12px">All staff screens are paused. Check the logs, fix the cause, then resume.</p><div style="display:flex;gap:8px"><button class="btn" data-a="resume">Resume system</button><button class="gh" data-a="tab" data-t="logs">View logs</button></div></div>`:"")+V();
+  const dd=document.getElementById("day");if(dd)dd.onchange=()=>{if(dd.value){S.day=dd.value;load()}};
+  document.querySelectorAll("[data-price]").forEach(i=>i.onchange=async()=>{try{await call("menu_update",{p_id:+i.dataset.price,p_price:parseInt(i.value.replace(/\D/g,""),10)||0});say(null,"Saved")}catch(e){say(e)}load()});
+}
+app.onclick=async e=>{
+  const el=e.target.closest("[data-a]");if(!el||el.disabled)return;const a=el.dataset.a,id=el.dataset.id,v=i=>document.getElementById(i).value.trim();
+  if(a==="login")return signIn();
+  if(a==="out")return signOut(false);
+  if(a==="tab"){S.tab=el.dataset.t;S.msg=S.ok="";S.confirmDay=S.resetId=S.removeId=null;render();return load()}
+  if(a==="filter"){S.filter=el.dataset.k;return render()}
+  if(a==="refresh")return load();
+  if(a==="review"){S.confirmDay=el.dataset.day;S.msg="";return render()}
+  if(a==="cancelclr"){S.confirmDay=null;return render()}
+  if(a==="reset"){S.resetId=id;S.removeId=null;S.msg="";return render()}
+  if(a==="rmask"){S.removeId=id;S.resetId=null;return render()}
+  if(a==="cancelst"){S.resetId=S.removeId=null;return render()}
+  S.msg="";S.ok="";
+  try{
+    if(a==="resume"){await call("resume_system");S.halted=null}
+    else if(a==="addbuy"){await call("purchase_add",{p_amount:parseInt(v("pa").replace(/\D/g,""),10)||0,p_note:v("pn")})}
+    else if(a==="delbuy")await call("purchase_remove",{p_id:+id});
+    else if(a==="menurm")await call("menu_update",{p_id:+id,p_active:false});
+    else if(a==="menurs")await call("menu_update",{p_id:+id,p_active:true});
+    else if(a==="menuadd")await call("menu_add",{p_name:v("mn"),p_price:Number(v("mp"))});
+    else if(a==="clear"){const r=await call("archive_clear",{p_day:el.dataset.day});S.confirmDay=null;S.ok=`Cleared. ${r.pending_kept} pending bill(s) kept.`}
+    else if(a==="addstaff"){await call("staff_add",{p_id:v("si"),p_name:v("sn"),p_password:v("sp")});S.ok="Account created. Give them the ID and password."}
+    else if(a==="setpw"){await call("staff_set_password",{p_id:id,p_new:v("np")});S.resetId=null;S.ok="Password changed. They were signed out."}
+    else if(a==="rmgo"){await call("staff_remove",{p_id:id});S.removeId=null}
+    else if(a==="chpw"){await call("change_password",{p_old:v("op"),p_new:v("npw")});S.ok="Password changed.";document.getElementById("pwm").textContent=S.ok;return}
+  }catch(err){say(err);if(a==="chpw"){document.getElementById("pwm").textContent=S.msg;return}render();return}
+  await load();
+};
+setInterval(()=>{if(S.user)status()},8000);
+render();if(S.user){status();load()}
+</script>
+</body>
+</html>

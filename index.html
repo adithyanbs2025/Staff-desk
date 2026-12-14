@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101211">
+<title>വയലോരം · Counter</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+Malayalam:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#101211;--card:#181a19;--line:#2a2d2b;--ink:#e8e6df;--mute:#a3a39b;--amb:#f5a524}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.45 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:560px;margin:0 auto;padding:0 18px 150px}
+.brand{margin:0;font:600 22px "Noto Sans Malayalam",sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:20px 0 16px}header .mute{flex:1}
+.mute{color:var(--mute);font-size:14px}.m{font:500 13px "JetBrains Mono",monospace;color:var(--mute)}.a{color:var(--amb)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+.h{font:600 12px Inter,sans-serif;color:var(--mute);letter-spacing:.06em;margin:0 0 10px}
+.btn{width:100%;padding:15px;border:0;border-radius:10px;background:var(--amb);color:#101211;font:600 16px Inter,sans-serif;cursor:pointer;transition:transform .15s}
+.btn:active:not(:disabled){transform:scale(.98)}.btn:disabled{opacity:.35}
+.gh{padding:9px 14px;border:1px solid #333836;border-radius:10px;background:transparent;color:var(--ink);font:500 14px Inter,sans-serif;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--amb);outline-offset:2px}
+.f{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:13px 14px;color:var(--ink);font:400 16px Inter,sans-serif}
+label{display:block;color:var(--mute);font-size:14px;margin:14px 0 6px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #232625}.row:last-child{border:0}
+.big{font:700 44px "JetBrains Mono",monospace;color:var(--amb);text-align:center;margin:6px 0}
+.hero{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;margin-bottom:12px}
+.hero b{font:600 20px Inter,sans-serif;display:block}.hero p{margin:4px 0 18px;color:var(--mute)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.seg button{padding:14px 0;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--ink);font:500 15px Inter,sans-serif;cursor:pointer}
+.seg .on{background:var(--amb);color:#101211;border-color:var(--amb)}
+.r{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid #232625}.r .n{flex:1}.r.has .nm{color:var(--amb)}
+.b{width:36px;height:36px;border:1px solid #333836;background:transparent;color:var(--ink);border-radius:8px;font-size:18px;cursor:pointer;transition:transform .12s}.b:active{transform:scale(.88)}
+.q{width:46px;text-align:center;background:transparent;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:700 16px "JetBrains Mono",monospace;padding:6px 0}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#181a19;border-top:1px solid var(--line);padding:14px 18px calc(14px + env(safe-area-inset-bottom))}.bar>div{max-width:560px;margin:auto}
+.two{display:grid;grid-template-columns:1fr 2fr;gap:10px}
+.orow{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:none;color:var(--ink);border:0;border-bottom:1px solid #232625;padding:12px 0;font:inherit;cursor:pointer}.orow:last-child{border:0}
+.dt{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:9px}
+.pie{position:relative;width:min(70vw,250px);aspect-ratio:1;margin:6px auto 18px}.pie svg{width:100%;height:100%}.pie div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.arc{animation:draw 1s both}.fade{animation:fade .8s both}@keyframes draw{from{stroke-dasharray:0 100}}@keyframes fade{from{opacity:0}}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:20;display:flex;align-items:center;justify-content:center;padding:16px}.sheet{width:100%;max-width:440px;max-height:92vh;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px}
+#banner{position:fixed;top:env(safe-area-inset-top);left:0;right:0;z-index:30;text-align:center;font:500 13px Inter,sans-serif;background:var(--amb);color:#101211;padding:6px 10px}
+#banner:empty{display:none}
+.stop{min-height:80vh;display:flex;flex-direction:column;justify-content:center}.stop h1{font:600 30px/1.2 Inter,sans-serif;margin:20px 0 10px}
+.err{color:var(--amb);min-height:20px;margin:10px 0 0}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<div id="banner" role="status"></div><main id="app"></main><div id="modal"></div>
+<script src="config.js"></script>
+<script>
+"use strict";
+const $=s=>document.querySelector(s),app=$("#app"),modal=$("#modal"),bn=$("#banner");
+const rs=n=>"₹"+Number(n||0).toLocaleString("en-IN");
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const LS={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const uuid=()=>crypto.randomUUID?crypto.randomUUID():"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
+const hm=d=>new Date(d).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+class NetErr extends Error{}class AuthErr extends Error{}class HaltErr extends Error{}class BizErr extends Error{}
+const S={user:LS.get("user",null),menu:LS.get("menu",[]),dues:LS.get("dues",[]),bills:LS.get("bills",[]),q:LS.get("queue",[]),view:"home",cart:{},method:null,given:"",cname:"",search:"",halted:null,first:true,last:null,note:"",netFail:false,err:""};
+if(S.user&&S.user.exp<Date.now())S.user=null;
+
+async function rpc(name,args){
+  if(!window.CFG||!CFG.url)throw new Error("App is not configured (config.js is missing)");
+  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),12000);let r;
+  try{r=await fetch(CFG.url+"/rest/v1/rpc/"+name,{method:"POST",signal:ctl.signal,headers:{"Content-Type":"application/json",apikey:CFG.key,Authorization:"Bearer "+CFG.key},body:JSON.stringify(args)})}
+  catch(e){throw new NetErr("offline")}finally{clearTimeout(to)}
+  if([0,408,429,502,503,504].includes(r.status))throw new NetErr("busy");
+  let j=null;try{j=await r.json()}catch{}
+  if(r.ok)return j;
+  const m=(j&&j.message)||"",c=(j&&j.code)||"";
+  if(c==="28000"||m==="unauthorized")throw new AuthErr(m);
+  if(m==="system_halted")throw new HaltErr(m);
+  if(c==="P0001"||c==="42501")throw new BizErr(m);
+  const e=new Error(m||"Server error "+r.status);e.code=c;throw e;
+}
+async function call(n,a={}){
+  try{return await rpc(n,{p_token:S.user&&S.user.token,...a})}
+  catch(e){
+    if(e instanceof AuthErr){signOut(true);throw e}
+    if(e instanceof HaltErr){await status();throw e}
+    if(!(e instanceof NetErr)&&!(e instanceof BizErr))await fatal(n,e);
+    throw e;
+  }
+}
+async function fatal(src,err){
+  if(S.halted)return;
+  const msg=String(err&&err.message||err).slice(0,300);
+  S.halted={reason:msg,local:true};modal.innerHTML="";render();
+  try{const r=await rpc("report_error",{p_token:S.user&&S.user.token,p_source:src,p_message:msg,p_detail:{view:S.view,ua:navigator.userAgent,stack:String(err&&err.stack||"").slice(0,800)}});S.halted={reason:msg,ref:r&&r.ref};LS.set("pendErr",null)}
+  catch(e){LS.set("pendErr",{src,msg})}
+  render();
+}
+addEventListener("error",e=>{if(/ResizeObserver|Script error/.test(e.message||""))return;fatal("js_error",e.error||new Error(e.message))});
+addEventListener("unhandledrejection",e=>{const r=e.reason;if(r instanceof NetErr||r instanceof AuthErr||r instanceof HaltErr||r instanceof BizErr)return;fatal("js_promise",r)});
+
+async function status(){
+  if(!S.user)return;
+  const was=!!S.halted;
+  try{
+    const pe=LS.get("pendErr",null);if(pe){try{const r=await rpc("report_error",{p_token:S.user.token,p_source:pe.src,p_message:pe.msg});LS.set("pendErr",null);S.halted={reason:pe.msg,ref:r.ref}}catch(e){}}
+    const s=await rpc("system_status",{p_token:S.user.token});
+    if(s.halted)S.halted={reason:s.reason,ref:s.ref,at:s.halted_at};else if(S.halted&&!S.halted.local&&!LS.get("pendErr",null))S.halted=null;
+  }catch(e){if(e instanceof AuthErr)signOut(true)}
+  if(was!==!!S.halted){render();if(!S.halted)sync()}
+}
+
+/* ---------- money + local bills ---------- */
+function calc(items,method,given){const total=items.reduce((a,i)=>a+i.price*i.qty,0);const paid=method==="online"?total:method==="cash"?Math.min(given,total):0;return{total,paid,due:total-paid,change:method==="cash"?Math.max(given-total,0):0}}
+const nbS=b=>({no:b.id,time:b.created_at,method:b.method,total:+b.total,paid:+b.paid,due:+b.due,given:+b.cash_given||0,change:+b.change_returned||0,customer:b.customer_name,lines:(b.items||[]).map(i=>({name:i.name,qty:i.qty,price:+i.unit_price}))});
+const nbL=b=>({no:b.server?b.server.id:null,wait:!b.server,time:b.t,method:b.method,total:b.total,paid:b.paid,due:b.due,given:b.given,change:b.change,customer:b.customer,lines:b.items.map(i=>({name:i.name,qty:i.qty,price:i.price}))});
+const allBills=()=>[...S.q.slice().reverse().map(nbL),...S.bills.map(nbS)];
+
+/* ---------- sync queue (works offline) ---------- */
+let syncing=false;
+async function sync(){
+  if(syncing||S.halted||!S.user||!S.q.length){banner();return}
+  syncing=true;
+  try{
+    while(S.q.length&&!S.halted){
+      const b=S.q[0];let r;
+      try{r=await call("bill_create",{p_items:b.items.map(i=>({item_id:i.id,qty:i.qty})),p_method:b.method,p_cash_given:b.method==="cash"?b.given:null,p_customer:b.customer||null,p_client_id:b.cid,p_client_time:b.t});S.netFail=false}
+      catch(e){if(e instanceof NetErr){S.netFail=true}else if(e instanceof BizErr){await fatal("bill_rejected",e)}break}
+      b.server=r;Object.assign(b,{total:+r.total,paid:+r.paid,due:+r.due,change:+r.change||0});
+      S.q.shift();LS.set("queue",S.q);
+      if(S.view==="done"&&S.last===b)render();
+    }
+  }finally{syncing=false}
+  banner();if(S.view==="home"&&!S.halted&&!S.q.length)loadHome();
+}
+function banner(){
+  const n=S.q.length;
+  bn.textContent=S.note||(n?((!navigator.onLine||S.netFail)?`Offline · ${n} bill${n>1?"s":""} saved on this phone, uploading when the signal returns`:`Saving ${n} bill${n>1?"s":""}…`):"");
+}
+function note(t){S.note=t;banner();setTimeout(()=>{S.note="";banner()},4000)}
+
+/* ---------- data ---------- */
+async function loadMenu(){try{const m=await call("menu_list");S.menu=m;LS.set("menu",m)}catch(e){}}
+async function loadHome(){
+  try{const [b,d]=await Promise.all([call("bills_range",{}),call("dues_list")]);S.bills=b;S.dues=d;LS.set("bills",b);LS.set("dues",d);S.netFail=false}catch(e){}
+  if(S.view==="home"&&!S.halted&&!modal.innerHTML){render();S.first=false}
+}
+async function signIn(){
+  const id=$("#uid").value,pw=$("#pw").value;S.lid=id;
+  try{
+    const r=await rpc("login",{p_id:id,p_password:pw});
+    if(r.error){S.err=r.error;render();return}
+    S.user={token:r.token,id:r.id,name:r.name,role:r.role,exp:Date.now()+13*3600e3};LS.set("user",S.user);S.err="";S.view="home";
+    render();await loadMenu();await status();sync();loadHome();
+  }catch(e){S.err=e instanceof NetErr?"No connection. Check the signal and try again.":(e.message||"Could not sign in");render()}
+}
+function signOut(force){
+  if(!force&&S.q.length){note(`${S.q.length} bill${S.q.length>1?"s are":" is"} still waiting to upload. Wait for the signal, then sign out.`);return}
+  if(S.user&&!force)rpc("logout",{p_token:S.user.token}).catch(()=>{});
+  S.user=null;LS.set("user",null);S.view="home";S.cart={};render();
+}
+
+/* ---------- views ---------- */
+const head=()=>`<header><h1 class="brand">വയലോരം</h1><span class="mute">${esc(S.user.name)}</span><button class="gh" data-a="out">Sign out</button></header>`;
+function login(){return `<div class="stop"><h1 class="brand" style="font-size:36px">വയലോരം</h1><p class="mute" style="margin:6px 0 24px">Staff sign in</p><label for="uid">Staff ID</label><input id="uid" class="f" autocomplete="username" autocapitalize="none" value="${esc(S.lid||"")}"><label for="pw">Password</label><input id="pw" type="password" class="f" autocomplete="current-password"><p class="err" role="alert">${esc(S.err)}</p><button class="btn" data-a="login">Sign in</button><p class="mute" style="text-align:center;margin-top:18px">Accounts are created by the admin.</p></div>`}
+function stopped(){const h=S.halted;return `<div class="stop"><div style="width:56px;height:56px;border:2px solid var(--amb);border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 28px 'JetBrains Mono',monospace;color:var(--amb)">!</div><h1>The system has stopped</h1><p class="mute" style="font-size:15px;line-height:1.55">Something went wrong, so billing is paused to keep your records correct. The admin has been told. Please don't take new orders until it is back.</p><div class="card" style="margin-top:16px"><div class="row"><span class="m">STOPPED AT</span><span class="m" style="color:var(--ink)">${h.at?hm(h.at):hm(Date.now())}</span></div><div class="row"><span class="m">REFERENCE</span><span class="m" style="color:var(--ink)">${h.ref?"E-"+String(h.ref).padStart(4,"0"):"sending…"}</span></div><div class="row"><span class="m">SIGNED IN AS</span><span class="m" style="color:var(--ink)">${esc(S.user?S.user.id:"-")}</span></div></div><button class="gh" data-a="check">Check again</button><p class="m" style="margin-top:14px">This screen clears itself when the admin resumes.${S.q.length?` ${S.q.length} saved bill(s) will upload then.`:""}</p></div>`}
+function overview(){
+  const L=allBills(),by={cash:0,online:0,due:0};let sum=0;
+  L.forEach(b=>{if(b.method==="online")by.online+=b.paid;else by.cash+=b.paid;by.due+=b.due;sum+=b.total});
+  const cols=[["cash","#f5a524","Cash"],["online","#9c9f9a","Online"],["due","#4a4d4a","Still to collect"]];let off=25,arcs="";
+  cols.forEach(([k,c])=>{const p=sum?by[k]/sum*100:0;if(p>0){arcs+=`<circle class="${S.first?"arc":""}" cx="21" cy="21" r="15.915" fill="none" stroke="${c}" stroke-width="4" stroke-dasharray="${p} ${100-p}" stroke-dashoffset="${off}" ${S.first?`style="animation-duration:${p*.014+.15}s;animation-delay:${(25-off)*.014}s;animation-timing-function:linear"`:""}/>`;off-=p}});
+  const dues=[...S.dues,...S.q.filter(b=>b.due>0).map(b=>({id:null,customer_name:b.customer,due:b.due,created_at:b.t,wait:true}))];
+  return `<div class="card"><p class="h">TODAY'S SALES</p><div class="pie"><svg viewBox="0 0 42 42" role="img" aria-label="Sales split by cash, online and still to collect"><circle cx="21" cy="21" r="15.915" fill="none" stroke="#232625" stroke-width="4"/>${arcs}</svg><div><b class="${S.first?"fade":""}" style="font:700 26px 'JetBrains Mono',monospace;animation-delay:1s">${rs(sum)}</b><span class="m">${L.length} bills</span></div></div>${cols.map(([k,c,l])=>`<div class="row"><span><i class="dt" style="background:${c}"></i>${l}</span><b class="m" style="color:var(--ink)">${rs(by[k])}</b></div>`).join("")}</div>`+
+  (dues.length?`<div class="card"><p class="h">PENDING BALANCES · ${rs(dues.reduce((a,d)=>a+ +d.due,0))}</p>${dues.map(d=>`<button class="orow" ${d.id?`data-a="collect" data-id="${d.id}"`:"disabled"}><span><b>${esc(d.customer_name||"Customer")}</b><br><span class="m">${d.wait?"Waiting to upload":new Date(d.created_at).toLocaleDateString([],{day:"numeric",month:"short"})+" · Bill #"+d.id}</span></span><span class="a m" style="font-size:16px">${rs(d.due)}</span></button>`).join("")}</div>`:"")+
+  `<div class="card"><p class="h">PREVIOUS ORDERS</p>${L.length?L.map((b,i)=>`<button class="orow" data-a="bill" data-i="${i}"><span><b>${b.no?"Bill #"+b.no:"Saving…"}</b> <span class="m">${hm(b.time)}</span><br><span class="m">${esc(b.lines.map(l=>l.qty+"× "+l.name).join(", "))}</span></span><span class="m ${b.due?"a":""}" style="color:${b.due?"":"var(--ink)"}">${b.due?rs(b.due)+" due":rs(b.total)}</span></button>`).join(""):'<p class="mute" style="margin:0">No orders yet today.</p>'}</div>`;
+}
+const hit=n=>n.toLowerCase().includes(S.search.trim().toLowerCase());
+const cartCount=()=>Object.values(S.cart).reduce((a,b)=>a+b,0);
+const cartTotal=()=>S.menu.reduce((a,m)=>a+(S.cart[m.id]||0)*m.price,0);
+function home(){return head()+`<div class="hero"><b>Ready for the next customer</b><p>Add the items, then take payment.</p><button class="btn" data-a="new">New customer</button></div>`+overview()}
+function order(){return head()+`<input id="search" class="f" type="search" placeholder="Search menu" aria-label="Search menu" value="${esc(S.search)}"><div class="card" style="margin-top:12px;padding:4px 16px"><p id="nores" class="mute" style="display:none;padding:12px 0">No items match.</p>${S.menu.map(m=>{const q=S.cart[m.id]||"";return `<div class="r${q?" has":""}" id="r${m.id}" ${hit(m.name)?"":'style="display:none"'}><span class="n"><span class="nm">${esc(m.name)}</span><br><span class="m">${rs(m.price)}</span></span><button class="b" data-a="dec" data-id="${m.id}" aria-label="Less ${esc(m.name)}">−</button><input class="q" inputmode="numeric" data-q="${m.id}" value="${q}" placeholder="0" aria-label="${esc(m.name)} quantity"><button class="b" data-a="inc" data-id="${m.id}" aria-label="More ${esc(m.name)}">+</button></div>`}).join("")}</div><div class="bar"><div class="two"><button class="gh" data-a="cancel">Cancel</button><button class="btn" id="conf" data-a="confirm"></button></div></div>`}
+function pay(){const t=cartTotal(),g=Number(S.given)||0;return head()+`<div class="card"><p class="h" style="text-align:center">AMOUNT TO PAY</p><div class="big">${rs(t)}</div><div class="seg">${["online","cash","credit"].map(k=>`<button class="${S.method===k?"on":""}" data-a="m" data-m="${k}">${k[0].toUpperCase()+k.slice(1)}</button>`).join("")}</div></div>`+(S.method==="cash"?`<div class="card"><label for="given" style="margin-top:0">Cash received</label><input id="given" class="f" inputmode="numeric" value="${S.given}" placeholder="e.g. 500" style="font:700 22px 'JetBrains Mono',monospace"><div style="text-align:center;margin-top:16px" id="chg">${chg(t,g)}</div></div>`:"")+`<div class="card" id="ncard" style="display:none"><label for="cname" style="margin-top:0">Customer name</label><input id="cname" class="f" value="${esc(S.cname)}" placeholder="Who will pay the rest later?"><p class="m" id="dueinfo" style="margin:10px 0 0"></p></div><div class="bar"><div class="two"><button class="gh" data-a="back">Edit order</button><button class="btn" id="done" data-a="done" disabled>Close payment</button></div></div>`}
+const chg=(t,g)=>!g?'<span class="mute">Enter the amount given</span>':g>=t?`<span class="m">RETURN TO CUSTOMER</span><div class="big" style="color:var(--ink)">${rs(g-t)}</div>`:`<span class="m">SHORT BY</span><div class="big" style="color:var(--ink)">${rs(t-g)}</div>`;
+const dueNow=()=>{const t=cartTotal(),g=Number(S.given)||0;return S.method==="credit"?t:(S.method==="cash"&&g>0&&g<t?t-g:0)};
+function upd(){const d=$("#done");if(!d)return;const t=cartTotal(),g=Number(S.given)||0,due=dueNow(),ok=S.method==="online"||(S.method==="cash"&&g>=t)||(due>0&&S.cname.trim());$("#ncard").style.display=due?"block":"none";$("#dueinfo").textContent=due?`${rs(due)} will stay as a balance for ${S.cname.trim()||"this customer"}.`:"";d.disabled=!ok;d.textContent=due?(S.method==="credit"?"Close on credit":`Close with ${rs(due)} due`):"Close payment"}
+function done(){const b=nbL(S.last);return head()+`<div class="hero"><b>Payment closed</b><p>${b.no?"Bill #"+b.no:"Saving this bill…"} · ${rs(b.total)} by ${b.method}</p>${b.due?`<div class="big">${rs(b.due)} due</div><p style="text-align:center">from ${esc(b.customer)}</p>`:""}${b.change?`<div class="big">Return ${rs(b.change)}</div>`:""}<button class="btn" data-a="new">New customer</button></div><button class="gh" style="width:100%" data-a="home">Back to overview</button>`}
+function render(){
+  if(!S.user){app.innerHTML=login();bn.textContent="";bindLogin();return}
+  if(S.halted){app.innerHTML=stopped();banner();return}
+  app.innerHTML=({home,order,pay,done})[S.view]();banner();
+  const si=$("#search");if(si)si.oninput=()=>{S.search=si.value;S.menu.forEach(m=>{$("#r"+m.id).style.display=hit(m.name)?"":"none"});$("#nores").style.display=S.menu.some(m=>hit(m.name))?"none":"block"};
+  document.querySelectorAll("[data-q]").forEach(i=>i.oninput=()=>setQ(i.dataset.q,parseInt(i.value.replace(/\D/g,""),10)||0,false));
+  const g=$("#given");if(g)g.oninput=()=>{S.given=g.value.replace(/\D/g,"");g.value=S.given;$("#chg").innerHTML=chg(cartTotal(),Number(S.given)||0);upd()};
+  const c=$("#cname");if(c)c.oninput=()=>{S.cname=c.value;upd()};
+  sumBar();upd();
+}
+function bindLogin(){const p=$("#pw");if(p)p.onkeydown=e=>{if(e.key==="Enter")signIn()}}
+function sumBar(){const c=$("#conf");if(c){c.disabled=!cartCount();c.textContent="Confirm · "+rs(cartTotal())+(cartCount()?` (${cartCount()})`:"")}}
+function setQ(id,v,u){if(v>0)S.cart[id]=v;else delete S.cart[id];const r=$("#r"+id);r.className="r"+(v>0?" has":"");if(u)r.querySelector("input").value=v||"";sumBar()}
+
+/* ---------- bill + collect modals ---------- */
+const bills=()=>allBills();
+function showBill(i){const b=bills()[i];modal.innerHTML=`<div class="ov"><div class="sheet" role="dialog" aria-label="Bill"><h2 class="brand" style="text-align:center;font-size:26px">വയലോരം</h2><p class="m" style="text-align:center;margin:4px 0 14px">${b.no?"BILL #"+b.no:"SAVING"} · ${new Date(b.time).toLocaleDateString([],{day:"numeric",month:"short",year:"numeric"})} · ${hm(b.time)}</p>${b.lines.map(l=>`<div class="row"><span>${l.qty} × ${esc(l.name)}</span><span class="m">${rs(l.qty*l.price)}</span></div>`).join("")}<div class="row" style="border-top:1px solid var(--line)"><b>Total</b><b class="a" style="font:700 22px 'JetBrains Mono',monospace">${rs(b.total)}</b></div><div class="row"><span>Paid by</span><span>${b.method[0].toUpperCase()+b.method.slice(1)}</span></div>${b.method==="cash"&&b.given?`<div class="row"><span>Cash given</span><span class="m">${rs(b.given)}</span></div>${b.change?`<div class="row"><span>Change</span><span class="m">${rs(b.change)}</span></div>`:""}`:""}${b.due?`<div class="row"><b>Balance due${b.customer?" ("+esc(b.customer)+")":""}</b><b class="a">${rs(b.due)}</b></div>`:""}<p class="m" style="text-align:center;margin:12px 0 16px">Thank you, visit again</p><div class="two"><button class="gh" data-m="close">Close</button><button class="btn" data-m="save" data-i="${i}">Save as image</button></div></div></div>`;document.body.style.overflow="hidden"}
+function showCollect(id){const d=S.dues.find(x=>x.id==id);if(!d)return;modal.innerHTML=`<div class="ov"><div class="sheet" role="dialog" aria-label="Collect balance"><h2 style="margin:0 0 4px">${esc(d.customer_name||"Customer")}</h2><p class="mute" style="margin:0">Bill #${d.id} · balance ${rs(d.due)}</p><label for="ramt">Amount received now</label><input id="ramt" class="f" inputmode="numeric" value="${d.due}"><p class="err" id="cmsg" role="alert"></p><div class="two"><button class="gh" data-m="close">Cancel</button><button class="btn" data-m="recv" data-id="${d.id}">Mark received</button></div></div></div>`;document.body.style.overflow="hidden"}
+const closeModal=()=>{modal.innerHTML="";document.body.style.overflow=""};
+function saveImage(i){
+  const b=bills()[i],W=600,rows=b.lines.length,H=360+rows*44+(b.given?90:0)+(b.due?90:0),c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");
+  const sf="Inter,Arial,sans-serif",T=(t,px,py,al,f,col)=>{x.textAlign=al;x.font=f;x.fillStyle=col;x.fillText(t,px,py)};let y=156;
+  const R=(a,v,f,col)=>{T(a,40,y,"left",f,col);T(v,W-40,y,"right",f,col)};
+  x.fillStyle="#fff";x.fillRect(0,0,W,H);T("വയലോരം",W/2,68,"center",'600 52px "Noto Sans Malayalam",serif',"#111");x.fillStyle="#111";x.fillRect(40,100,W-80,2);
+  T((b.no?"Bill #"+b.no:"Bill")+"  ·  "+new Date(b.time).toLocaleString([],{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}),W/2,y,"center","20px "+sf,"#777");
+  y+=44;b.lines.forEach(l=>{y+=44;R(l.qty+" × "+l.name,rs(l.qty*l.price),"24px "+sf,"#111")});
+  y+=40;x.fillStyle="#e2e2de";x.fillRect(40,y-26,W-80,2);y+=14;R("Total",rs(b.total),"bold 30px "+sf,"#111");
+  y+=40;R("Paid by",b.method[0].toUpperCase()+b.method.slice(1),"22px "+sf,"#111");
+  if(b.given){y+=38;R("Cash given",rs(b.given),"22px "+sf,"#111");if(b.change){y+=38;R("Change",rs(b.change),"22px "+sf,"#111")}}
+  if(b.due){y+=38;R("Paid",rs(b.paid),"22px "+sf,"#111");y+=40;R("Balance due"+(b.customer?" ("+b.customer+")":""),rs(b.due),"bold 24px "+sf,"#111")}
+  y+=64;T("Thank you, visit again",W/2,y,"center","20px "+sf,"#777");
+  c.toBlob(bl=>{const a=document.createElement("a");a.href=URL.createObjectURL(bl);a.download="vayalorum-bill-"+(b.no||"new")+".png";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)},"image/png");
+}
+modal.onclick=async e=>{
+  const el=e.target.closest("[data-m]");if(!el)return;const k=el.dataset.m;
+  if(k==="close")closeModal();
+  else if(k==="save")saveImage(+el.dataset.i);
+  else if(k==="recv"){
+    const amt=parseInt($("#ramt").value.replace(/\D/g,""),10)||0;if(!amt){$("#cmsg").textContent="Enter the amount received.";return}
+    try{await call("bill_collect",{p_bill_id:+el.dataset.id,p_amount:amt,p_method:"cash"});closeModal();loadHome()}
+    catch(err){$("#cmsg").textContent=err instanceof NetErr?"No connection. Try again when the signal is back.":(err instanceof BizErr?err.message:"")}
+  }
+};
+
+/* ---------- events ---------- */
+app.onclick=e=>{
+  const el=e.target.closest("[data-a]");if(!el||el.disabled)return;const a=el.dataset.a,id=el.dataset.id;
+  if(a==="login")return signIn();
+  if(a==="out")return signOut(false);
+  if(a==="check")return status();
+  if(a==="bill")return showBill(+el.dataset.i);
+  if(a==="collect")return showCollect(id);
+  if(a==="inc")return setQ(id,(S.cart[id]||0)+1,true);
+  if(a==="dec")return setQ(id,Math.max(0,(S.cart[id]||0)-1),true);
+  if(a==="new"){S.cart={};S.method=null;S.given="";S.cname="";S.search="";S.view="order"}
+  else if(a==="cancel"||a==="home"){S.cart={};S.view="home";loadHome()}
+  else if(a==="confirm")S.view="pay";
+  else if(a==="back")S.view="order";
+  else if(a==="m"){S.method=el.dataset.m;S.given=""}
+  else if(a==="done"){
+    const items=S.menu.filter(m=>S.cart[m.id]).map(m=>({id:m.id,name:m.name,price:+m.price,qty:S.cart[m.id]}));
+    const given=Number(S.given)||0,c=calc(items,S.method,given);
+    const b={cid:uuid(),t:new Date().toISOString(),items,method:S.method,given,customer:c.due?S.cname.trim():"",...c};
+    S.q.push(b);LS.set("queue",S.q);S.last=b;S.view="done";render();sync();return;
+  }
+  render();
+};
+addEventListener("online",()=>{S.netFail=false;sync();status()});addEventListener("offline",banner);
+let tick=0;setInterval(()=>{if(!S.user)return;tick++;status();if(S.q.length)sync();if(tick%5===0&&S.view==="home"&&!S.halted&&!modal.innerHTML)loadHome()},6000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&S.user){status();sync()}});
+render();if(S.user){(async()=>{await status();if(!S.halted){await loadMenu();sync();loadHome()}})()}
+</script>
+</body>
+</html>

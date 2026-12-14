@@ -1,0 +1,169 @@
+name: Build staff APK
+on:
+  workflow_dispatch: {}
+permissions: { contents: write }
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.9" }
+
+      # Made once, then reused, so a new APK installs over the old one
+      - name: Signing key
+        env:
+          PASS: ${{ secrets.APK_KEY_PASSWORD }}
+        run: |
+          if [ ${#PASS} -lt 20 ]; then echo "Add the secret APK_KEY_PASSWORD (20+ characters)"; exit 1; fi
+          if [ ! -f signing.enc ]; then
+            keytool -genkeypair -keystore app.jks -storepass "$PASS" -keypass "$PASS" -alias app -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Vayalorum"
+            openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -in app.jks -out signing.enc -pass env:PASS
+            git config user.name github-actions
+            git config user.email github-actions@users.noreply.github.com
+            git add signing.enc
+            git commit -m "Add encrypted APK signing key"
+            git push
+          else
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in signing.enc -out app.jks -pass env:PASS
+          fi
+
+      - name: Create Android project
+        env:
+          URL: ${{ vars.SUPABASE_URL }}
+          KEY: ${{ vars.SUPABASE_ANON_KEY }}
+        run: |
+          M=android/app/src/main
+          mkdir -p $M/java/app/vayalorum $M/assets $M/res/drawable
+          cp index.html $M/assets/
+          printf 'window.CFG={url:"%s",key:"%s"};' "$URL" "$KEY" > $M/assets/config.js
+          # WebView cannot download a canvas image, so hand it to Android
+          cat > bridge.js <<'EOF'
+          <script>(function(){var c=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){
+          if(this.download&&this.href.indexOf("blob:")===0){var n=this.download;fetch(this.href).then(function(r){return r.blob()}).then(function(b){
+          var f=new FileReader();f.onload=function(){Android.savePng(n,f.result.split(",")[1])};f.readAsDataURL(b)});return}
+          return c.call(this)}})();</script>
+          EOF
+          sed -i '0,/<script src="config.js"><\/script>/s##&\n<script src="bridge.js"></script>#' $M/assets/index.html
+          sed '1s/^<script>//; $s/<\/script>$//' bridge.js > $M/assets/bridge.js
+
+          cat > android/settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+          echo 'android.useAndroidX=true' > android/gradle.properties
+          cat > android/app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.7.3' }
+          android {
+            namespace 'app.vayalorum'
+            compileSdk 35
+            defaultConfig {
+              applicationId 'app.vayalorum.staff'
+              minSdk 29
+              targetSdk 34
+              versionCode System.getenv('GITHUB_RUN_NUMBER').toInteger()
+              versionName "1.${System.getenv('GITHUB_RUN_NUMBER')}"
+            }
+            signingConfigs { own {
+              storeFile file('../../app.jks')
+              storePassword System.getenv('PASS')
+              keyAlias 'app'
+              keyPassword System.getenv('PASS')
+            } }
+            buildTypes { release { signingConfig signingConfigs.own } }
+          }
+          dependencies { implementation 'androidx.webkit:webkit:1.12.1' }
+          EOF
+          cat > $M/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <application android:label="വയലോരം" android:icon="@drawable/icon" android:allowBackup="false"
+                android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true"
+                  android:windowSoftInputMode="adjustResize"
+                  android:configChanges="orientation|screenSize|keyboardHidden">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          cat > $M/res/drawable/icon.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+            <path android:fillColor="#1B5E20" android:pathData="M0,0h48v48h-48z"/>
+            <path android:fillColor="#FFFFFF" android:pathData="M10,12h8l6,17l6,-17h8l-10,25h-8z"/>
+          </vector>
+          EOF
+          cat > $M/java/app/vayalorum/MainActivity.java <<'EOF'
+          package app.vayalorum;
+
+          import android.app.Activity;
+          import android.content.ContentValues;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.provider.MediaStore;
+          import android.util.Base64;
+          import android.webkit.*;
+          import android.widget.Toast;
+          import androidx.webkit.WebViewAssetLoader;
+          import java.io.OutputStream;
+
+          public class MainActivity extends Activity {
+            private static final String HOST = "appassets.androidplatform.net";
+
+            @Override protected void onCreate(Bundle state) {
+              super.onCreate(state);
+              WebView web = new WebView(this);
+              web.getSettings().setJavaScriptEnabled(true);
+              web.getSettings().setDomStorageEnabled(true);
+              final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
+                  .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
+              web.setWebViewClient(new WebViewClient() {
+                @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                  return loader.shouldInterceptRequest(r.getUrl());
+                }
+                @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                  if (HOST.equals(r.getUrl().getHost())) return false;
+                  try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (Exception ignored) { }
+                  return true;
+                }
+              });
+              web.setWebChromeClient(new WebChromeClient());
+              web.addJavascriptInterface(this, "Android");
+              setContentView(web);
+              web.loadUrl("https://" + HOST + "/assets/index.html");
+            }
+
+            @JavascriptInterface public void savePng(String name, String data) {
+              String message = "Bill saved to Pictures/Vayalorum";
+              try {
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.Images.Media.DISPLAY_NAME, name);
+                v.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+                v.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Vayalorum");
+                Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                  out.write(Base64.decode(data, Base64.DEFAULT));
+                }
+              } catch (Exception e) { message = "Could not save the bill"; }
+              final String m = message;
+              runOnUiThread(() -> Toast.makeText(this, m, Toast.LENGTH_SHORT).show());
+            }
+          }
+          EOF
+
+      - name: Build APK
+        env:
+          PASS: ${{ secrets.APK_KEY_PASSWORD }}
+        run: gradle -p android assembleRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vayalorum-staff-apk
+          path: android/app/build/outputs/apk/release/app-release.apk

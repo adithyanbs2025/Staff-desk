@@ -44,6 +44,28 @@ async function ensureTabs() {
   }
   return have;
 }
+// Creates the "Dashboard" tab (totals + charts) once. Delete the tab to rebuild it on the next run.
+async function ensureDashboard(ids) {
+  if ("Dashboard" in ids) return;
+  const id = 777001;
+  const cell = v => ({ userEnteredValue: typeof v === "string" && v.startsWith("=") ? { formulaValue: v } : { stringValue: v } });
+  const write = (row, col, rows) => ({ updateCells: { start: { sheetId: id, rowIndex: row, columnIndex: col }, rows: rows.map(r => ({ values: r.map(cell) })), fields: "userEnteredValue" } });
+  const range = (sheetId, col, from) => ({ sourceRange: { sources: [{ sheetId, startRowIndex: from, startColumnIndex: col, endColumnIndex: col + 1 }] } });
+  const chart = (row, spec) => ({ addChart: { chart: { spec, position: { overlayPosition: { anchorCell: { sheetId: id, rowIndex: row, columnIndex: 6 }, widthPixels: 520, heightPixels: 320 } } } } });
+  const pie = (title, labelCol, valueCol, from) => ({ title, pieChart: { legendPosition: "RIGHT_LEGEND", pieHole: 0.4, domain: range(id, labelCol, from), series: range(id, valueCol, from) } });
+  await sheets.spreadsheets.batchUpdate({ spreadsheetId: SHEET, requestBody: { requests: [
+    { addSheet: { properties: { sheetId: id, title: "Dashboard", index: 0 } } },
+    write(0, 0, [["Vayalorum Dashboard"]]),
+    write(2, 0, [["Total sales", "=SUM(Daily!C:C)"], ["Bills", "=SUM(Daily!B:B)"], ["Purchases", "=SUM(Daily!F:F)"], ["Profit", "=SUM(Daily!G:G)"]]),
+    write(8, 0, [["Payment", "Amount"], ["Cash", "=SUM(Daily!D:D)"], ["Online", "=SUM(Daily!E:E)"]]),
+    write(2, 3, [["=QUERY('Bill items'!C:F,\"select C, sum(F) where C is not null group by C order by sum(F) desc label C 'Item', sum(F) 'Sales'\",1)"]]),
+    { repeatCell: { range: { sheetId: id, startRowIndex: 0, endRowIndex: 1 }, cell: { userEnteredFormat: { textFormat: { bold: true, fontSize: 16 } } }, fields: "userEnteredFormat.textFormat" } },
+    { updateDimensionProperties: { range: { sheetId: id, dimension: "COLUMNS", startIndex: 0, endIndex: 5 }, properties: { pixelSize: 120 }, fields: "pixelSize" } },
+    chart(0, pie("Cash vs Online", 0, 1, 9)),
+    chart(17, pie("Sales by item", 3, 4, 3)),
+    chart(34, { title: "Daily sales", basicChart: { chartType: "COLUMN", headerCount: 1, domains: [{ domain: range(ids.Daily, 0, 0) }], series: [{ series: range(ids.Daily, 2, 0) }] } }),
+  ] } });
+}
 async function dropDay(ids, tab, day) {
   const g = await sheets.spreadsheets.values.get({ spreadsheetId: SHEET, range: `'${tab}'!A:A` });
   const rows = (g.data.values || []).map((r, i) => (r[0] === day ? i : -1)).filter(i => i > 0).reverse();
@@ -69,8 +91,9 @@ async function copyDay(ids, day) {
 
 try {
   const days = await rpc("backup_days");
-  if (!days.length) { console.log("Nothing to copy."); process.exit(0); }
   const ids = await ensureTabs();
+  await ensureDashboard(ids);
+  if (!days.length) { console.log("Nothing to copy."); process.exit(0); }
   for (const d of days) await copyDay(ids, d);
 } catch (e) {
   console.error(e);

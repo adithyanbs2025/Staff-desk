@@ -44,28 +44,67 @@ async function ensureTabs() {
   }
   return have;
 }
-// Creates the "Dashboard" tab (totals + charts) once. Delete the tab to rebuild it on the next run.
+// Creates the "Dashboard" tab (Midnight theme) once. Delete the tab to rebuild it on the next run.
 async function ensureDashboard(ids) {
   if ("Dashboard" in ids) return;
   const id = 777001;
+  const rgb = h => ({ red: parseInt(h.slice(1, 3), 16) / 255, green: parseInt(h.slice(3, 5), 16) / 255, blue: parseInt(h.slice(5, 7), 16) / 255 });
+  const BG = "#0F172A", CARD = "#1E293B", INK = "#F1F5F9", MUTE = "#A5B1C5", PANEL = "#F8FAFC", DARK = "#0F172A";
+  const ACC = ["#38BDF8", "#FBBF24", "#34D399", "#F472B6"];
+  const rg = (r1, r2, c1, c2) => ({ sheetId: id, startRowIndex: r1, endRowIndex: r2, startColumnIndex: c1, endColumnIndex: c2 });
+  const fmt = (range, f, fields) => ({ repeatCell: { range, cell: { userEnteredFormat: f }, fields: "userEnteredFormat(" + fields + ")" } });
   const cell = v => ({ userEnteredValue: typeof v === "string" && v.startsWith("=") ? { formulaValue: v } : { stringValue: v } });
   const write = (row, col, rows) => ({ updateCells: { start: { sheetId: id, rowIndex: row, columnIndex: col }, rows: rows.map(r => ({ values: r.map(cell) })), fields: "userEnteredValue" } });
-  const range = (sheetId, col, from) => ({ sourceRange: { sources: [{ sheetId, startRowIndex: from, startColumnIndex: col, endColumnIndex: col + 1 }] } });
-  const chart = (row, spec) => ({ addChart: { chart: { spec, position: { overlayPosition: { anchorCell: { sheetId: id, rowIndex: row, columnIndex: 6 }, widthPixels: 520, heightPixels: 320 } } } } });
-  const pie = (title, labelCol, valueCol, from) => ({ title, pieChart: { legendPosition: "RIGHT_LEGEND", pieHole: 0.4, domain: range(id, labelCol, from), series: range(id, valueCol, from) } });
-  await sheets.spreadsheets.batchUpdate({ spreadsheetId: SHEET, requestBody: { requests: [
-    { addSheet: { properties: { sheetId: id, title: "Dashboard", index: 0 } } },
+  const src = (sheetId, col, from) => ({ sourceRange: { sources: [{ sheetId, startRowIndex: from, startColumnIndex: col, endColumnIndex: col + 1 }] } });
+  const place = (row, col, w, h) => ({ overlayPosition: { anchorCell: { sheetId: id, rowIndex: row, columnIndex: col }, widthPixels: w, heightPixels: h } });
+  const title = t => ({ title: t, titleTextFormat: { bold: true, fontSize: 14, foregroundColorStyle: { rgbColor: rgb(DARK) } }, backgroundColorStyle: { rgbColor: rgb(PANEL) } });
+  const pie = (t, col, from) => ({ ...title(t), pieChart: { legendPosition: "RIGHT_LEGEND", pieHole: 0.5, domain: src(id, col, from), series: src(id, col + 1, from) } });
+  const kpis = [["TOTAL SALES", "=SUM(Daily!C:C)", "₹#,##0"], ["BILLS", "=SUM(Daily!B:B)", "#,##0"], ["PURCHASES", "=SUM(Daily!F:F)", "₹#,##0"], ["PROFIT", "=SUM(Daily!G:G)", "₹#,##0"]];
+  const req = [
+    { addSheet: { properties: { sheetId: id, title: "Dashboard", index: 0, tabColorStyle: { rgbColor: rgb(ACC[0]) }, gridProperties: { rowCount: 60, columnCount: 16, hideGridlines: true } } } },
+    fmt(rg(0, 60, 0, 16), { backgroundColor: rgb(BG), textFormat: { foregroundColor: rgb(INK), fontFamily: "Roboto" }, verticalAlignment: "MIDDLE" }, "backgroundColor,textFormat,verticalAlignment"),
+    fmt(rg(0, 2, 9, 16), { textFormat: { foregroundColor: rgb(MUTE), fontSize: 9 } }, "textFormat"),
+    fmt(rg(3, 60, 9, 16), { textFormat: { foregroundColor: rgb(MUTE), fontSize: 9 } }, "textFormat"),
+    { updateDimensionProperties: { range: { sheetId: id, dimension: "COLUMNS", startIndex: 0, endIndex: 8 }, properties: { pixelSize: 120 }, fields: "pixelSize" } },
+    { updateDimensionProperties: { range: { sheetId: id, dimension: "COLUMNS", startIndex: 8, endIndex: 9 }, properties: { pixelSize: 30 }, fields: "pixelSize" } },
+    { updateDimensionProperties: { range: { sheetId: id, dimension: "ROWS", startIndex: 0, endIndex: 1 }, properties: { pixelSize: 52 }, fields: "pixelSize" } },
+    { updateDimensionProperties: { range: { sheetId: id, dimension: "ROWS", startIndex: 3, endIndex: 4 }, properties: { pixelSize: 48 }, fields: "pixelSize" } },
+    { mergeCells: { range: rg(0, 1, 0, 8), mergeType: "MERGE_ALL" } },
+    fmt(rg(0, 1, 0, 8), { backgroundColor: rgb(CARD), textFormat: { foregroundColor: rgb(INK), bold: true, fontSize: 20 }, padding: { left: 16 } }, "backgroundColor,textFormat,padding"),
     write(0, 0, [["Vayalorum Dashboard"]]),
-    write(2, 0, [["Total sales", "=SUM(Daily!C:C)"], ["Bills", "=SUM(Daily!B:B)"], ["Purchases", "=SUM(Daily!F:F)"], ["Profit", "=SUM(Daily!G:G)"]]),
-    write(8, 0, [["Payment", "Amount"], ["Cash", "=SUM(Daily!D:D)"], ["Online", "=SUM(Daily!E:E)"]]),
-    write(2, 3, [["=QUERY('Bill items'!C:F,\"select C, sum(F) where C is not null group by C order by sum(F) desc label C 'Item', sum(F) 'Sales'\",1)"]]),
-    { repeatCell: { range: { sheetId: id, startRowIndex: 0, endRowIndex: 1 }, cell: { userEnteredFormat: { textFormat: { bold: true, fontSize: 16 } } }, fields: "userEnteredFormat.textFormat" } },
-    { updateDimensionProperties: { range: { sheetId: id, dimension: "COLUMNS", startIndex: 0, endIndex: 5 }, properties: { pixelSize: 120 }, fields: "pixelSize" } },
-    chart(0, pie("Cash vs Online", 0, 1, 9)),
-    chart(17, pie("Sales by item", 3, 4, 3)),
-    chart(34, { title: "Daily sales", basicChart: { chartType: "COLUMN", headerCount: 1, domains: [{ domain: range(ids.Daily, 0, 0) }], series: [{ series: range(ids.Daily, 2, 0) }] } }),
-  ] } });
+    write(1, 0, [["Updated every night. Charts use all days copied so far."]]),
+    fmt(rg(1, 2, 0, 8), { textFormat: { foregroundColor: rgb(MUTE), fontSize: 10 } }, "textFormat"),
+    write(2, 9, [["CHART DATA"]]),
+    write(3, 9, [["=QUERY('Bill items'!C:F,\"select C, sum(F) where C is not null group by C order by sum(F) desc label C 'Item', sum(F) 'Sales'\",1)"]]),
+    write(3, 12, [["Payment", "Amount"], ["Cash", "=SUM(Daily!D:D)"], ["Online", "=SUM(Daily!E:E)"]]),
+  ];
+  kpis.forEach(([label, f, nf], i) => {
+    const c = i * 2;
+    req.push({ mergeCells: { range: rg(2, 3, c, c + 2), mergeType: "MERGE_ALL" } }, { mergeCells: { range: rg(3, 4, c, c + 2), mergeType: "MERGE_ALL" } },
+      fmt(rg(2, 4, c, c + 2), { backgroundColor: rgb(CARD), horizontalAlignment: "CENTER" }, "backgroundColor,horizontalAlignment"),
+      fmt(rg(2, 3, c, c + 2), { textFormat: { foregroundColor: rgb(MUTE), bold: true, fontSize: 10 } }, "textFormat"),
+      fmt(rg(3, 4, c, c + 2), { textFormat: { foregroundColor: rgb(INK), bold: true, fontSize: 22 }, numberFormat: { type: "NUMBER", pattern: nf } }, "textFormat,numberFormat"),
+      { updateBorders: { range: rg(2, 3, c, c + 2), top: { style: "SOLID_THICK", colorStyle: { rgbColor: rgb(ACC[i]) } } } },
+      write(2, c, [[label]]), write(3, c, [[f]]));
+  });
+  try {
+    await sheets.spreadsheets.batchUpdate({ spreadsheetId: SHEET, requestBody: { requests: [{ updateSpreadsheetProperties: { properties: { spreadsheetTheme: { primaryFontFamily: "Roboto", themeColors: [
+      ["TEXT", "#0F172A"], ["BACKGROUND", "#FFFFFF"], ["ACCENT1", "#0EA5E9"], ["ACCENT2", "#F59E0B"], ["ACCENT3", "#10B981"], ["ACCENT4", "#EC4899"], ["ACCENT5", "#8B5CF6"], ["ACCENT6", "#64748B"], ["LINK", "#0284C7"]
+    ].map(([colorType, h]) => ({ colorType, color: { rgbColor: rgb(h) } })) } }, fields: "spreadsheetTheme" } }] } });
+  } catch (e) { console.log("Theme colours skipped:", e.message); }
+  try {
+    await sheets.spreadsheets.batchUpdate({ spreadsheetId: SHEET, requestBody: { requests: [
+      ...req,
+      { addChart: { chart: { spec: pie("Cash vs Online", 12, 4), position: place(5, 0, 470, 300) } } },
+      { addChart: { chart: { spec: pie("Sales by item", 9, 4), position: place(5, 4, 470, 300) } } },
+      { addChart: { chart: { spec: { ...title("Daily sales"), basicChart: { chartType: "COLUMN", legendPosition: "NO_LEGEND", headerCount: 1, domains: [{ domain: src(ids.Daily, 0, 0) }], series: [{ series: src(ids.Daily, 2, 0), colorStyle: { rgbColor: rgb("#0EA5E9") } }] } }, position: place(21, 0, 950, 280) } } },
+    ] } });
+  } catch (e) {
+    try { await sheets.spreadsheets.batchUpdate({ spreadsheetId: SHEET, requestBody: { requests: [{ deleteSheet: { sheetId: id } }] } }); } catch { }
+    throw e;
+  }
 }
+
 async function dropDay(ids, tab, day) {
   const g = await sheets.spreadsheets.values.get({ spreadsheetId: SHEET, range: `'${tab}'!A:A` });
   const rows = (g.data.values || []).map((r, i) => (r[0] === day ? i : -1)).filter(i => i > 0).reverse();

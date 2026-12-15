@@ -80,7 +80,7 @@ async function copyDay(ids, day) {
   const cash = pays.filter(p => p.method === "cash").reduce((s, p) => s + +p.amount, 0), online = pays.filter(p => p.method === "online").reduce((s, p) => s + +p.amount, 0);
   for (const t of Object.keys(TABS)) await dropDay(ids, t, day);
   await put("Bills", bills.map(x => [day, x.id, istTime(x.created_at), istTime(x.synced_at), x.client_time && new Date(x.synced_at) - new Date(x.client_time) > 120000 ? "yes" : "", x.staff_id, x.method, num(x.total), num(x.paid), num(x.due), num(x.cash_given), num(x.change_returned), x.customer_name || ""]));
-  await put("Bill items", bills.flatMap(x => (x.items || []).map(i => [day, x.id, i.item_name, num(i.unit_price), i.qty, num(i.line_total)])));
+  await put("Bill items", bills.flatMap(x => (x.items || []).map(i => [day, x.id, i.item_name, num(i.unit_price), i.per_grams ? `${i.qty} g` : i.qty, num(i.line_total)])));
   await put("Payments", pays.map(p => [day, p.id, p.bill_id, istTime(p.received_at), num(p.amount), p.method, p.kind, p.staff_id]));
   await put("Purchases", buys.map(p => [day, p.id, istTime(p.created_at), num(p.amount), p.note || "", p.admin_id, p.removed_at ? "removed " + istTime(p.removed_at) : ""]));
   await put("Logs", logs.map(l => [day, l.id, istTime(l.at), l.level, l.staff_id || "system", l.action, l.detail ? JSON.stringify(l.detail) : ""]));

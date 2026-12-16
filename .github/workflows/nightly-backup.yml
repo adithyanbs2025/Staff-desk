@@ -1,8 +1,5 @@
-name: Nightly Google Sheet backup
+name: Nightly Google Sheet backup  # started by the admin panel button
 on:
-  schedule:
-    - cron: "0 19 * * *"    # 12:30 AM India time (the job copies yesterday's records)
-    - cron: "30 20 * * *"   # retry later if the first run failed (safe: it only copies days not yet copied)
   workflow_dispatch: {}
 concurrency: { group: nightly, cancel-in-progress: false }
 jobs:

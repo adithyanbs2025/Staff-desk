@@ -1,5 +1,5 @@
 // Copies every finished day (bills, items, payments, purchases, logs) to the Google Sheet,
-// then tells the database the day is backed up so the admin can approve clearing it.
+// then tells the database the day is backed up so the admin can archive it. Started by the admin's "Upload backup now" button.
 // Uses only the public anon key plus a limited BACKUP_SECRET (read-only backup access). No master database key is used.
 // Safe to run many times: it only copies days not yet marked copied, and replaces any half-written rows.
 import { google } from "googleapis";
@@ -113,11 +113,11 @@ async function dropDay(ids, tab, day) {
 }
 const put = (tab, rows) => rows.length ? sheets.spreadsheets.values.append({ spreadsheetId: SHEET, range: `'${tab}'!A1`, valueInputOption: "RAW", insertDataOption: "INSERT_ROWS", requestBody: { values: rows } }) : null;
 
-async function copyDay(ids, day) {
-  const { bills, payments: pays, purchases: buys, logs } = await rpc("backup_day", { p_day: day });
+async function copyDay(ids, { day, since }) {
+  const { bills, payments: pays, purchases: buys, logs } = await rpc("backup_day", { p_day: day, p_since: since || null });
   const sales = bills.reduce((s, x) => s + +x.total, 0), pur = buys.filter(x => !x.removed_at).reduce((s, x) => s + +x.amount, 0);
   const cash = pays.filter(p => p.method === "cash").reduce((s, p) => s + +p.amount, 0), online = pays.filter(p => p.method === "online").reduce((s, p) => s + +p.amount, 0);
-  for (const t of Object.keys(TABS)) await dropDay(ids, t, day);
+  if (!since) for (const t of Object.keys(TABS)) await dropDay(ids, t, day); // a day archived earlier only gets its new rows added
   await put("Bills", bills.map(x => [day, x.id, istTime(x.created_at), istTime(x.synced_at), x.client_time && new Date(x.synced_at) - new Date(x.client_time) > 120000 ? "yes" : "", x.staff_id, x.method, num(x.total), num(x.paid), num(x.due), num(x.cash_given), num(x.change_returned), x.customer_name || ""]));
   await put("Bill items", bills.flatMap(x => (x.items || []).map(i => [day, x.id, i.item_name, num(i.unit_price), i.per_grams ? `${i.qty} g` : i.qty, num(i.line_total)])));
   await put("Payments", pays.map(p => [day, p.id, p.bill_id, istTime(p.received_at), num(p.amount), p.method, p.kind, p.staff_id]));
@@ -132,8 +132,9 @@ try {
   const days = await rpc("backup_days");
   const ids = await ensureTabs();
   await ensureDashboard(ids);
-  if (!days.length) { console.log("Nothing to copy."); process.exit(0); }
+  if (!days.length) { console.log("Nothing to copy."); await rpc("backup_finished", { p_copied: 0 }); process.exit(0); }
   for (const d of days) await copyDay(ids, d);
+  await rpc("backup_finished", { p_copied: days.length });
 } catch (e) {
   console.error(e);
   await rpc("backup_fail", { p_message: String(e.message || e), p_halt: process.env.HALT_ON_FAIL === "true" }).catch(() => {});

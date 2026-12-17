@@ -163,6 +163,13 @@ jobs:
         env:
           PASS: ${{ secrets.APK_KEY_PASSWORD }}
         run: gradle -p android assembleRelease --no-daemon
+      - name: Publish public download link
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk vayalorum-staff.apk
+          gh release delete staff-app --cleanup-tag --yes || true
+          gh release create staff-app vayalorum-staff.apk --title "Staff app" --notes "Latest staff APK" --latest
       - uses: actions/upload-artifact@v4
         with:
           name: vayalorum-staff-apk

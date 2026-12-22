@@ -58,7 +58,7 @@ const LS={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}c
 const uuid=()=>crypto.randomUUID?crypto.randomUUID():"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
 const hm=d=>new Date(d).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
 class NetErr extends Error{}class AuthErr extends Error{}class HaltErr extends Error{}class BizErr extends Error{}
-const S={user:LS.get("user",null),menu:LS.get("menu",[]),dues:LS.get("dues",[]),bills:LS.get("bills",[]),q:LS.get("queue",[]),view:"home",cart:{},method:null,given:"",cname:"",search:"",halted:null,first:true,last:null,note:"",netFail:false,err:""};
+const S={buys:LS.get("buys",[]),bamt:"",bnote:"",bmsg:"",user:LS.get("user",null),menu:LS.get("menu",[]),dues:LS.get("dues",[]),bills:LS.get("bills",[]),q:LS.get("queue",[]),view:"home",cart:{},method:null,given:"",cname:"",search:"",halted:null,first:true,last:null,note:"",netFail:false,err:""};
 if(S.user&&S.user.exp<Date.now())S.user=null;
 
 async function rpc(name,args){
@@ -87,6 +87,11 @@ async function call(n,a={}){
 async function fatal(src,err){
   if(S.halted)return;
   const msg=String(err&&err.message||err).slice(0,300);
+  if(/^js_/.test(src)){ // a screen glitch: record it, keep the shop running
+    if(Date.now()-(fatal.t||0)<10000)return;fatal.t=Date.now();
+    try{await rpc("report_error",{p_token:S.user&&S.user.token,p_source:src,p_message:msg,p_detail:{view:S.view,ua:navigator.userAgent,stack:String(err&&err.stack||"").slice(0,800)}})}catch(e){}
+    note("Something went wrong on this screen. Try again.");return;
+  }
   S.halted={reason:msg,local:true};modal.innerHTML="";render();
   try{const r=await rpc("report_error",{p_token:S.user&&S.user.token,p_source:src,p_message:msg,p_detail:{view:S.view,ua:navigator.userAgent,stack:String(err&&err.stack||"").slice(0,800)}});S.halted={reason:msg,ref:r&&r.ref};LS.set("pendErr",null)}
   catch(e){LS.set("pendErr",{src,msg})}
@@ -139,7 +144,19 @@ function note(t){S.note=t;banner();setTimeout(()=>{S.note="";banner()},4000)}
 
 /* ---------- data ---------- */
 async function loadMenu(){try{const m=await call("menu_list");S.menu=m;LS.set("menu",m)}catch(e){}}
+async function loadBuys(){
+  try{const b=await rpc("purchases_today",{p_token:S.user&&S.user.token});S.buys=b;LS.set("buys",b)}catch(e){if(e instanceof AuthErr)signOut(true)}
+  if(S.view==="buys"&&!S.halted&&!modal.innerHTML)render();
+}
+async function bcall(n,a){
+  try{return await rpc(n,{p_token:S.user&&S.user.token,...a})}
+  catch(e){
+    if(e instanceof AuthErr){signOut(true);throw e}
+    S.bmsg=e instanceof NetErr?"No connection. Try again when the signal is back.":(e instanceof BizErr?e.message:"Could not save. Try again.");render();throw e;
+  }
+}
 async function loadHome(){
+  loadBuys();
   try{const [b,d]=await Promise.all([call("bills_range",{}),call("dues_list")]);S.bills=b;S.dues=d;LS.set("bills",b);LS.set("dues",d);S.netFail=false}catch(e){}
   if(S.view==="home"&&!S.halted&&!modal.innerHTML){render();S.first=false}
 }
@@ -148,7 +165,7 @@ async function signIn(){
   try{
     const r=await rpc("login",{p_id:id,p_password:pw});
     if(r.error){S.err=r.error;render();return}
-    S.user={token:r.token,id:r.id,name:r.name,role:r.role,exp:Date.now()+13*3600e3};LS.set("user",S.user);S.err="";S.view="home";
+    S.user={token:r.token,id:r.id,name:r.name,role:r.role,exp:Date.now()+30*864e5};LS.set("user",S.user);S.err="";S.view="home";
     render();await loadMenu();await status();sync();loadHome();
   }catch(e){S.err=e instanceof NetErr?"No connection. Check the signal and try again.":(e.message||"Could not sign in");render()}
 }
@@ -175,18 +192,21 @@ function overview(){
 const hit=n=>n.toLowerCase().includes(S.search.trim().toLowerCase());
 const cartCount=()=>S.menu.reduce((a,m)=>a+(S.cart[m.id]?(m.per_grams?1:S.cart[m.id]):0),0);
 const cartTotal=()=>S.menu.reduce((a,m)=>a+amt(+m.price,S.cart[m.id]||0,m.per_grams),0);
-function home(){return head()+`<div class="hero"><b>Ready for the next customer</b><p>Add the items, then take payment.</p><button class="btn" data-a="new">New customer</button></div>`+overview()}
+const buyTotal=()=>S.buys.reduce((a,x)=>a+ +x.amount,0);
+function home(){return head()+`<div class="hero"><b>Ready for the next customer</b><p>Add the items, then take payment.</p><button class="btn" data-a="new">New customer</button></div><div class="card" style="padding:4px 16px"><button class="orow" data-a="buys"><span><b>Purchases</b><br><span class="m">${rs(buyTotal())} today · ${S.buys.length} ${S.buys.length===1?"entry":"entries"}</span></span><span class="a" style="font-size:26px">›</span></button></div>`+overview()}
+function buysView(){return head()+`<div style="margin:0 0 12px"><button class="gh" data-a="home">‹ Home</button></div><div class="card"><p class="h">ADD PURCHASE</p><label for="pa" style="margin-top:0">Amount paid (₹)</label><input id="pa" class="f" inputmode="numeric" placeholder="e.g. 1100" value="${esc(S.bamt)}"><label for="pn">Note</label><textarea id="pn" class="f" placeholder="List everything bought, e.g. Chicken 5 kg, onion 3 kg, oil 2 L">${esc(S.bnote)}</textarea><p class="err" role="alert">${esc(S.bmsg)}</p><button class="btn" data-a="addbuy">Save purchase</button></div><div class="card"><p class="h">PURCHASES TODAY · ${rs(buyTotal())}</p>${S.buys.length?S.buys.map(x=>`<div class="row" style="align-items:flex-start"><span style="white-space:pre-wrap;flex:1"><span class="m">${hm(x.created_at)} · by ${esc(x.by)}</span><br>${esc(x.note||"No note")}</span><span style="text-align:right"><b class="m a">${rs(x.amount)}</b><br><button class="gh" style="margin-top:6px;padding:5px 10px" data-a="delbuy" data-id="${x.id}">Remove</button></span></div>`).join(""):'<p class="mute" style="margin:0">No purchases yet today.</p>'}<p class="mute" style="margin:12px 0 0;font-size:12px">You can add, view and remove today's purchases. Removals are recorded with your name.</p></div>`}
 function order(){return head()+`<input id="search" class="f" type="search" placeholder="Search menu" aria-label="Search menu" value="${esc(S.search)}"><div class="card" style="margin-top:12px;padding:4px 16px"><p id="nores" class="mute" style="display:none;padding:12px 0">No items match.</p>${S.menu.map(m=>{const q=S.cart[m.id]||"";return `<div class="r${q?" has":""}" id="r${m.id}" ${hit(m.name)?"":'style="display:none"'}><span class="n"><span class="nm">${esc(m.name)}</span><br><span class="m">${rs(m.price)}${m.per_grams?" / "+m.per_grams+" g":""}</span></span><button class="b" data-a="dec" data-id="${m.id}" aria-label="Less ${esc(m.name)}">−</button><input class="q" inputmode="numeric" data-q="${m.id}" value="${q}" placeholder="${m.per_grams?"g":"0"}" aria-label="${esc(m.name)} ${m.per_grams?"grams":"quantity"}"><button class="b" data-a="inc" data-id="${m.id}" aria-label="More ${esc(m.name)}">+</button></div>`}).join("")}</div><div class="bar"><div class="two"><button class="gh" data-a="cancel">Cancel</button><button class="btn" id="conf" data-a="confirm"></button></div></div>`}
 function pay(){const t=cartTotal(),g=Number(S.given)||0;return head()+`<div class="card"><p class="h" style="text-align:center">AMOUNT TO PAY</p><div class="big">${rs(t)}</div><div class="seg">${["online","cash","credit"].map(k=>`<button class="${S.method===k?"on":""}" data-a="m" data-m="${k}">${k[0].toUpperCase()+k.slice(1)}</button>`).join("")}</div></div>`+(S.method==="cash"?`<div class="card"><label for="given" style="margin-top:0">Cash received</label><input id="given" class="f" inputmode="numeric" value="${S.given}" placeholder="e.g. 500" style="font:700 22px 'JetBrains Mono',monospace"><div style="text-align:center;margin-top:16px" id="chg">${chg(t,g)}</div></div>`:"")+`<div class="card" id="ncard" style="display:none"><label for="cname" style="margin-top:0">Customer name</label><input id="cname" class="f" value="${esc(S.cname)}" placeholder="Who will pay the rest later?"><p class="m" id="dueinfo" style="margin:10px 0 0"></p></div><div class="bar"><div class="two"><button class="gh" data-a="back">Edit order</button><button class="btn" id="done" data-a="done" disabled>Close payment</button></div></div>`}
 const chg=(t,g)=>!g?'<span class="mute">Enter the amount given</span>':g>=t?`<span class="m">RETURN TO CUSTOMER</span><div class="big" style="color:var(--ink)">${rs(g-t)}</div>`:`<span class="m">SHORT BY</span><div class="big" style="color:var(--ink)">${rs(t-g)}</div>`;
 const dueNow=()=>{const t=cartTotal(),g=Number(S.given)||0;return S.method==="credit"?t:(S.method==="cash"&&g>0&&g<t?t-g:0)};
-function upd(){const d=$("#done");if(!d)return;const t=cartTotal(),g=Number(S.given)||0,due=dueNow(),ok=S.method==="online"||(S.method==="cash"&&g>=t)||(due>0&&S.cname.trim());$("#ncard").style.display=due?"block":"none";$("#dueinfo").textContent=due?`${rs(due)} will stay as a balance for ${S.cname.trim()||"this customer"}.`:"";d.disabled=!ok;d.textContent=due?(S.method==="credit"?"Close on credit":`Close with ${rs(due)} due`):"Close payment"}
+function upd(){const d=$("#done");if(!d)return;const t=cartTotal(),g=Number(S.given)||0,due=dueNow(),ok=S.method==="online"||(S.method==="cash"&&g>=t)||(due>0&&S.cname.trim());const nc=$("#ncard"),di=$("#dueinfo");if(!nc||!di)return;nc.style.display=due?"block":"none";di.textContent=due?`${rs(due)} will stay as a balance for ${S.cname.trim()||"this customer"}.`:"";d.disabled=!ok;d.textContent=due?(S.method==="credit"?"Close on credit":`Close with ${rs(due)} due`):"Close payment"}
 function done(){const b=nbL(S.last);return head()+`<div class="hero"><b>Payment closed</b><p>${b.no?"Bill #"+b.no:"Saving this bill…"} · ${rs(b.total)} by ${b.method}</p>${b.due?`<div class="big">${rs(b.due)} due</div><p style="text-align:center">from ${esc(b.customer)}</p>`:""}${b.change?`<div class="big">Return ${rs(b.change)}</div>`:""}<button class="btn" data-a="new">New customer</button></div><button class="gh" style="width:100%" data-a="home">Back to overview</button>`}
 function render(){
   if(!S.user){app.innerHTML=login();bn.textContent="";bindLogin();return}
   if(S.halted){app.innerHTML=stopped();banner();return}
-  app.innerHTML=({home,order,pay,done})[S.view]();banner();
-  const si=$("#search");if(si)si.oninput=()=>{S.search=si.value;S.menu.forEach(m=>{$("#r"+m.id).style.display=hit(m.name)?"":"none"});$("#nores").style.display=S.menu.some(m=>hit(m.name))?"none":"block"};
+  app.innerHTML=({home,order,pay,done,buys:buysView})[S.view]();banner();
+  const pa=$("#pa");if(pa)pa.oninput=()=>{S.bamt=pa.value.replace(/\D/g,"");pa.value=S.bamt};const pn=$("#pn");if(pn)pn.oninput=()=>{S.bnote=pn.value};
+  const si=$("#search");if(si)si.oninput=()=>{S.search=si.value;S.menu.forEach(m=>{const r=$("#r"+m.id);if(r)r.style.display=hit(m.name)?"":"none"});const nr=$("#nores");if(nr)nr.style.display=S.menu.some(m=>hit(m.name))?"none":"block"};
   document.querySelectorAll("[data-q]").forEach(i=>i.oninput=()=>setQ(i.dataset.q,parseInt(i.value.replace(/\D/g,""),10)||0,false));
   const g=$("#given");if(g)g.oninput=()=>{S.given=g.value.replace(/\D/g,"");g.value=S.given;$("#chg").innerHTML=chg(cartTotal(),Number(S.given)||0);upd()};
   const c=$("#cname");if(c)c.oninput=()=>{S.cname=c.value;upd()};
@@ -234,6 +254,18 @@ app.onclick=e=>{
   if(a==="check")return status();
   if(a==="bill")return showBill(+el.dataset.i);
   if(a==="collect")return showCollect(id);
+  if(a==="buys"){S.view="buys";S.bmsg="";render();loadBuys();return}
+  if(a==="addbuy"){
+    const v=parseInt(S.bamt,10)||0;if(!v){S.bmsg="Enter the amount paid.";return render()}
+    el.disabled=true;S.bmsg="";
+    bcall("purchase_add",{p_amount:v,p_note:S.bnote.trim()||null}).then(()=>{S.bamt="";S.bnote="";note("Purchase saved");return loadBuys()}).catch(()=>{}).finally(()=>{if(S.view==="buys")render()});
+    return;
+  }
+  if(a==="delbuy"){
+    if(!confirm("Remove this purchase?"))return;
+    bcall("purchase_remove",{p_id:+id}).then(()=>{note("Purchase removed");return loadBuys()}).catch(()=>{}).finally(()=>{if(S.view==="buys")render()});
+    return;
+  }
   const step=S.menu.find(m=>m.id==id)?.per_grams?50:1;
   if(a==="inc")return setQ(id,(S.cart[id]||0)+step,true);
   if(a==="dec")return setQ(id,Math.max(0,(S.cart[id]||0)-step),true);
@@ -252,7 +284,10 @@ app.onclick=e=>{
 };
 addEventListener("online",()=>{S.netFail=false;sync();status()});addEventListener("offline",banner);
 let tick=0;setInterval(()=>{if(!S.user)return;tick++;status();if(S.q.length)sync();if(tick%5===0&&S.view==="home"&&!S.halted&&!modal.innerHTML)loadHome()},6000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&S.user){status();sync()}});
+const awake=()=>!document.hidden&&window.APP_FG!==false&&navigator.onLine;
+const ping=()=>{if(S.user&&!S.halted&&awake())rpc("activity_ping",{p_token:S.user.token}).catch(()=>{})};
+setInterval(ping,30000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&S.user){status();sync();ping()}});
 render();if(S.user){(async()=>{await status();if(!S.halted){await loadMenu();sync();loadHome()}})()}
 </script>
 </body>

@@ -92,11 +92,12 @@ jobs:
           import java.io.OutputStream;
 
           public class MainActivity extends Activity {
+            private WebView web;
             private static final String HOST = "appassets.androidplatform.net";
 
             @Override protected void onCreate(Bundle state) {
               super.onCreate(state);
-              WebView web = new WebView(this);
+              web = new WebView(this);
               web.getSettings().setJavaScriptEnabled(true);
               web.getSettings().setDomStorageEnabled(true);
               final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
@@ -115,6 +116,16 @@ jobs:
               web.addJavascriptInterface(this, "Android");
               setContentView(web);
               web.loadUrl("https://" + HOST + "/assets/index.html");
+            }
+
+            @Override protected void onPause() {
+              super.onPause();
+              if (web != null) web.evaluateJavascript("window.APP_FG=false", null);
+            }
+
+            @Override protected void onResume() {
+              super.onResume();
+              if (web != null) web.evaluateJavascript("window.APP_FG=true", null);
             }
 
             @JavascriptInterface public void savePng(String name, String data) {

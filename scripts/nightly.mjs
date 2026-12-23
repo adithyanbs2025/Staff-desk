@@ -22,8 +22,8 @@ async function rpc(fn, args = {}) {
 }
 
 const TABS = {
-  "Daily": ["Day", "Bills", "Sales", "Cash received", "Online received", "Purchases", "Profit", "New pending balance", "Copied at (IST)"],
-  "Bills": ["Day", "Bill no", "Created (IST)", "Uploaded (IST)", "Made offline", "Staff", "Method", "Total", "Paid", "Due at copy time", "Cash given", "Change returned", "Customer"],
+  "Daily": ["Day", "Bills", "Sales", "Cash received", "Online received", "Purchases", "Profit", "New pending balance", "Copied at (IST)", "Rounding"],
+  "Bills": ["Day", "Bill no", "Created (IST)", "Uploaded (IST)", "Made offline", "Staff", "Method", "Total", "Paid", "Due at copy time", "Cash given", "Change returned", "Customer", "Rounding"],
   "Bill items": ["Day", "Bill no", "Item", "Unit price", "Qty", "Line total"],
   "Payments": ["Day", "Payment id", "Bill no", "Received (IST)", "Amount", "Method", "Kind", "Staff"],
   "Purchases": ["Day", "Purchase id", "Time (IST)", "Amount", "Note", "Added by", "Removed"],
@@ -118,12 +118,12 @@ async function copyDay(ids, { day, since }) {
   const sales = bills.reduce((s, x) => s + +x.total, 0), pur = buys.filter(x => !x.removed_at).reduce((s, x) => s + +x.amount, 0);
   const cash = pays.filter(p => p.method === "cash").reduce((s, p) => s + +p.amount, 0), online = pays.filter(p => p.method === "online").reduce((s, p) => s + +p.amount, 0);
   if (!since) for (const t of Object.keys(TABS)) await dropDay(ids, t, day); // a day archived earlier only gets its new rows added
-  await put("Bills", bills.map(x => [day, x.id, istTime(x.created_at), istTime(x.synced_at), x.client_time && new Date(x.synced_at) - new Date(x.client_time) > 120000 ? "yes" : "", x.staff_id, x.method, num(x.total), num(x.paid), num(x.due), num(x.cash_given), num(x.change_returned), x.customer_name || ""]));
+  await put("Bills", bills.map(x => [day, x.id, istTime(x.created_at), istTime(x.synced_at), x.client_time && new Date(x.synced_at) - new Date(x.client_time) > 120000 ? "yes" : "", x.staff_id, x.method, num(x.total), num(x.paid), num(x.due), num(x.cash_given), num(x.change_returned), x.customer_name || "", num(x.round_off)]));
   await put("Bill items", bills.flatMap(x => (x.items || []).map(i => [day, x.id, i.item_name, num(i.unit_price), i.per_grams ? `${i.qty} g` : i.qty, num(i.line_total)])));
   await put("Payments", pays.map(p => [day, p.id, p.bill_id, istTime(p.received_at), num(p.amount), p.method, p.kind, p.staff_id]));
   await put("Purchases", buys.map(p => [day, p.id, istTime(p.created_at), num(p.amount), p.note || "", p.admin_id, p.removed_at ? "removed " + istTime(p.removed_at) : ""]));
   await put("Logs", logs.map(l => [day, l.id, istTime(l.at), l.level, l.staff_id || "system", l.action, l.detail ? JSON.stringify(l.detail) : ""]));
-  await put("Daily", [[day, bills.length, sales, cash, online, pur, sales - pur, bills.reduce((s, x) => s + +x.due, 0), istTime(Date.now())]]); // written last = proof the day is complete
+  await put("Daily", [[day, bills.length, sales, cash, online, pur, sales - pur + bills.reduce((s, x) => s + +x.round_off, 0), bills.reduce((s, x) => s + +x.due, 0), istTime(Date.now()), bills.reduce((s, x) => s + +x.round_off, 0)]]); // written last = proof the day is complete
   await rpc("backup_mark", { p_day: day, p_bills: bills.length, p_purchases: buys.length });
   console.log(`Copied ${day}: ${bills.length} bills, ${buys.length} purchases, ${logs.length} log lines`);
 }

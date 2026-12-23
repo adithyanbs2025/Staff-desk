@@ -58,7 +58,7 @@ const LS={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}c
 const uuid=()=>crypto.randomUUID?crypto.randomUUID():"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
 const hm=d=>new Date(d).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
 class NetErr extends Error{}class AuthErr extends Error{}class HaltErr extends Error{}class BizErr extends Error{}
-const S={buys:LS.get("buys",[]),bamt:"",bnote:"",bmsg:"",user:LS.get("user",null),menu:LS.get("menu",[]),dues:LS.get("dues",[]),bills:LS.get("bills",[]),q:LS.get("queue",[]),view:"home",cart:{},method:null,given:"",cname:"",search:"",halted:null,first:true,last:null,note:"",netFail:false,err:""};
+const S={cnt:LS.get("cnt",null),ctab:"ov",oamt:"",buys:LS.get("buys",[]),bamt:"",bnote:"",bmsg:"",user:LS.get("user",null),menu:LS.get("menu",[]),dues:LS.get("dues",[]),bills:LS.get("bills",[]),q:LS.get("queue",[]),view:"home",cart:{},method:null,given:"",cg:"",cgc:"",cname:"",search:"",halted:null,first:true,last:null,note:"",netFail:false,err:""};
 if(S.user&&S.user.exp<Date.now())S.user=null;
 
 async function rpc(name,args){
@@ -114,9 +114,9 @@ async function status(){
 /* ---------- money + local bills ---------- */
 const amt=(price,qty,per)=>per?Math.round(price*qty/per):price*qty;
 const ql=l=>l.per?l.qty+" g ":l.qty+" × ";
-function calc(items,method,given){const total=items.reduce((a,i)=>a+amt(i.price,i.qty,i.per),0);const paid=method==="online"?total:method==="cash"?Math.min(given,total):0;return{total,paid,due:total-paid,change:method==="cash"?Math.max(given-total,0):0}}
-const nbS=b=>({no:b.id,time:b.created_at,method:b.method,total:+b.total,paid:+b.paid,due:+b.due,given:+b.cash_given||0,change:+b.change_returned||0,customer:b.customer_name,lines:(b.items||[]).map(i=>({name:i.name,qty:i.qty,price:+i.unit_price,per:+i.per_grams||0}))});
-const nbL=b=>({no:b.server?b.server.id:null,wait:!b.server,time:b.t,method:b.method,total:b.total,paid:b.paid,due:b.due,given:b.given,change:b.change,customer:b.customer,lines:b.items.map(i=>({name:i.name,qty:i.qty,price:i.price,per:i.per||0}))});
+function calc(items,method,given,cg){const total=items.reduce((a,i)=>a+amt(i.price,i.qty,i.per),0);const paid=method==="online"?total:method==="cash"?Math.min(given,total):0;let change=method==="cash"?Math.max(given-total,0):0,round=0;if(change>0&&cg!==""&&cg!=null&&cg>=change&&cg-change<=10){round=change-cg;change=cg}return{total,paid,due:total-paid,change,round}}
+const nbS=b=>({no:b.id,time:b.created_at,method:b.method,total:+b.total,paid:+b.paid,due:+b.due,given:+b.cash_given||0,change:+b.change_returned||0,round:+b.round_off||0,customer:b.customer_name,lines:(b.items||[]).map(i=>({name:i.name,qty:i.qty,price:+i.unit_price,per:+i.per_grams||0}))});
+const nbL=b=>({no:b.server?b.server.id:null,wait:!b.server,time:b.t,method:b.method,total:b.total,paid:b.paid,due:b.due,given:b.given,change:b.change,round:b.round||0,customer:b.customer,lines:b.items.map(i=>({name:i.name,qty:i.qty,price:i.price,per:i.per||0}))});
 const allBills=()=>[...S.q.slice().reverse().map(nbL),...S.bills.map(nbS)];
 
 /* ---------- sync queue (works offline) ---------- */
@@ -127,9 +127,9 @@ async function sync(){
   try{
     while(S.q.length&&!S.halted){
       const b=S.q[0];let r;
-      try{r=await call("bill_create",{p_items:b.items.map(i=>({item_id:i.id,qty:i.qty})),p_method:b.method,p_cash_given:b.method==="cash"?b.given:null,p_customer:b.customer||null,p_client_id:b.cid,p_client_time:b.t});S.netFail=false}
+      try{r=await call("bill_create",{p_items:b.items.map(i=>({item_id:i.id,qty:i.qty})),p_method:b.method,p_cash_given:b.method==="cash"?b.given:null,p_customer:b.customer||null,p_client_id:b.cid,p_client_time:b.t,p_change_given:b.method==="cash"&&b.round?b.change:null});S.netFail=false}
       catch(e){if(e instanceof NetErr){S.netFail=true}else if(e instanceof BizErr){await fatal("bill_rejected",e)}break}
-      b.server=r;Object.assign(b,{total:+r.total,paid:+r.paid,due:+r.due,change:+r.change||0});
+      b.server=r;Object.assign(b,{total:+r.total,paid:+r.paid,due:+r.due,change:+r.change||0,round:+r.rounding||0});
       S.q.shift();LS.set("queue",S.q);
       if(S.view==="done"&&S.last===b)render();
     }
@@ -148,6 +148,10 @@ async function loadBuys(){
   try{const b=await rpc("purchases_today",{p_token:S.user&&S.user.token});S.buys=b;LS.set("buys",b)}catch(e){if(e instanceof AuthErr)signOut(true)}
   if(S.view==="buys"&&!S.halted&&!modal.innerHTML)render();
 }
+async function loadCounter(){
+  try{const c=await rpc("counter_view",{p_token:S.user&&S.user.token});S.cnt=c;LS.set("cnt",c)}catch(e){if(e instanceof AuthErr)signOut(true)}
+  if(S.view==="counter"&&!S.halted&&!modal.innerHTML&&document.activeElement.id!=="oc")render();
+}
 async function bcall(n,a){
   try{return await rpc(n,{p_token:S.user&&S.user.token,...a})}
   catch(e){
@@ -156,7 +160,7 @@ async function bcall(n,a){
   }
 }
 async function loadHome(){
-  loadBuys();
+  loadBuys();loadCounter();
   try{const [b,d]=await Promise.all([call("bills_range",{}),call("dues_list")]);S.bills=b;S.dues=d;LS.set("bills",b);LS.set("dues",d);S.netFail=false}catch(e){}
   if(S.view==="home"&&!S.halted&&!modal.innerHTML){render();S.first=false}
 }
@@ -193,22 +197,36 @@ const hit=n=>n.toLowerCase().includes(S.search.trim().toLowerCase());
 const cartCount=()=>S.menu.reduce((a,m)=>a+(S.cart[m.id]?(m.per_grams?1:S.cart[m.id]):0),0);
 const cartTotal=()=>S.menu.reduce((a,m)=>a+amt(+m.price,S.cart[m.id]||0,m.per_grams),0);
 const buyTotal=()=>S.buys.reduce((a,x)=>a+ +x.amount,0);
-function home(){return head()+`<div class="hero"><b>Ready for the next customer</b><p>Add the items, then take payment.</p><button class="btn" data-a="new">New customer</button></div><div class="card" style="padding:4px 16px"><button class="orow" data-a="buys"><span><b>Purchases</b><br><span class="m">${rs(buyTotal())} today · ${S.buys.length} ${S.buys.length===1?"entry":"entries"}</span></span><span class="a" style="font-size:26px">›</span></button></div>`+overview()}
+function home(){return head()+`<div class="hero"><b>Ready for the next customer</b><p>Add the items, then take payment.</p><button class="btn" data-a="new">New customer</button></div><div class="card" style="padding:4px 16px"><button class="orow" data-a="counter"><span><b>Counter</b><br><span class="m">${cntLeft()==null?"Enter the opening cash":rs(cntLeft())+" should be in the counter"}</span></span><span class="a" style="font-size:26px">›</span></button></div><div class="card" style="padding:4px 16px"><button class="orow" data-a="buys"><span><b>Purchases</b><br><span class="m">${rs(buyTotal())} today · ${S.buys.length} ${S.buys.length===1?"entry":"entries"}</span></span><span class="a" style="font-size:26px">›</span></button></div>`+overview()}
+const cntLeft=()=>{const c=S.cnt;return c&&c.opening?+c.opening.amount+ +c.cash_sales+ +c.cash_dues+ +c.rounding- +c.purchases:null};
+const ordersCard=()=>{const L=allBills();return `<div class="card"><p class="h">TODAY · ${L.length} ${L.length===1?"BILL":"BILLS"} · ${rs(L.reduce((a,b)=>a+b.total,0))}</p>${L.length?L.map((b,i)=>`<button class="orow" data-a="bill" data-i="${i}"><span><b>${b.no?"Bill #"+b.no:"Saving…"}</b> <span class="m">${hm(b.time)}</span><br><span class="m">${esc(b.lines.map(l=>ql(l)+l.name).join(", "))}</span></span><span style="text-align:right"><span class="m ${b.due?"a":""}" style="color:${b.due?"":"var(--ink)"}">${b.due?rs(b.due)+" due":rs(b.total)}</span><br><span class="m" style="font-size:11px">${b.method==="cash"?"Cash":b.method==="online"?"Online":"Credit"}${b.round?` · <span class="a">rounded −${rs(-b.round)}</span>`:""}</span></span></button>`).join(""):'<p class="mute" style="margin:0">No orders yet today.</p>'}</div>`};
+function counterView(){
+  const c=S.cnt,o=c&&c.opening,left=cntLeft(),val=S.oamt!==""?S.oamt:(o?String(+o.amount):""),row=(l,v,cls)=>`<div class="row"><span>${l}</span><b class="m${cls?" "+cls:""}" ${cls?"":'style="color:var(--ink)"'}>${v}</b></div>`;
+  const tabs=`<div style="display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:14px;background:var(--card);margin-bottom:14px">${[["ov","Overview"],["ord","Orders"]].map(([k,t])=>`<button class="${S.ctab===k?"btn":"gh"}" style="flex:1;border:0;padding:11px 0" data-a="ctab" data-t="${k}">${t}</button>`).join("")}</div>`;
+  const body=S.ctab==="ord"?ordersCard():`<div class="card"><p class="h">OPENING CASH · TODAY</p><div style="display:flex;gap:10px"><label for="oc" style="position:absolute;left:-9999px">Opening cash</label><input id="oc" class="f" inputmode="numeric" placeholder="Cash in the counter now" value="${esc(val)}" style="flex:1;min-width:0"><button class="btn" style="width:auto;padding:0 22px" data-a="saveopen">Save</button></div><p class="err" role="alert" style="margin:8px 0 0">${esc(S.bmsg)}</p><p class="mute" style="margin:10px 0 0;font-size:12px;line-height:1.4">${o?`Saved ${hm(o.at)} by ${esc(o.by)}. You can change it if you counted wrong.`:"Count the cash in the counter before the first bill and enter it here."}</p></div>${c?`<div class="card"><p class="h">COUNTER TODAY</p>${row("Opening cash",o?rs(o.amount):"Not entered")}${row("Cash from sales","+"+rs(c.cash_sales))}${row("Dues collected in cash","+"+rs(c.cash_dues))}${row("Change rounding",+c.rounding?"−"+rs(-c.rounding):rs(0),+c.rounding?"a":"")}${row("Purchases paid","−"+rs(c.purchases))}<div style="text-align:center;padding-top:14px;border-top:1px solid var(--line)"><span class="mute" style="font-size:12px">SHOULD BE IN THE COUNTER</span><div class="big a">${left==null?"—":rs(left)}</div></div><p class="mute" style="margin:10px 0 0;font-size:12px;line-height:1.4">${left==null?"Enter the opening cash to see this. ":""}Online ${rs(c.online)} and balances still to collect are not in the counter.${S.q.length?` ${S.q.length} bill${S.q.length>1?"s":""} waiting to upload ${S.q.length>1?"are":"is"} not counted yet.`:""}</p></div>`:'<p class="mute">Loading…</p>'}`;
+  return head()+`<div style="margin:0 0 12px"><button class="gh" data-a="home">‹ Home</button></div>`+tabs+body}
 function buysView(){return head()+`<div style="margin:0 0 12px"><button class="gh" data-a="home">‹ Home</button></div><div class="card"><p class="h">ADD PURCHASE</p><label for="pa" style="margin-top:0">Amount paid (₹)</label><input id="pa" class="f" inputmode="numeric" placeholder="e.g. 1100" value="${esc(S.bamt)}"><label for="pn">Note</label><textarea id="pn" class="f" placeholder="List everything bought, e.g. Chicken 5 kg, onion 3 kg, oil 2 L">${esc(S.bnote)}</textarea><p class="err" role="alert">${esc(S.bmsg)}</p><button class="btn" data-a="addbuy">Save purchase</button></div><div class="card"><p class="h">PURCHASES TODAY · ${rs(buyTotal())}</p>${S.buys.length?S.buys.map(x=>`<div class="row" style="align-items:flex-start"><span style="white-space:pre-wrap;flex:1"><span class="m">${hm(x.created_at)} · by ${esc(x.by)}</span><br>${esc(x.note||"No note")}</span><span style="text-align:right"><b class="m a">${rs(x.amount)}</b><br><button class="gh" style="margin-top:6px;padding:5px 10px" data-a="delbuy" data-id="${x.id}">Remove</button></span></div>`).join(""):'<p class="mute" style="margin:0">No purchases yet today.</p>'}<p class="mute" style="margin:12px 0 0;font-size:12px">You can add, view and remove today's purchases. Removals are recorded with your name.</p></div>`}
 function order(){return head()+`<input id="search" class="f" type="search" placeholder="Search menu" aria-label="Search menu" value="${esc(S.search)}"><div class="card" style="margin-top:12px;padding:4px 16px"><p id="nores" class="mute" style="display:none;padding:12px 0">No items match.</p>${S.menu.map(m=>{const q=S.cart[m.id]||"";return `<div class="r${q?" has":""}" id="r${m.id}" ${hit(m.name)?"":'style="display:none"'}><span class="n"><span class="nm">${esc(m.name)}</span><br><span class="m">${rs(m.price)}${m.per_grams?" / "+m.per_grams+" g":""}</span></span><button class="b" data-a="dec" data-id="${m.id}" aria-label="Less ${esc(m.name)}">−</button><input class="q" inputmode="numeric" data-q="${m.id}" value="${q}" placeholder="${m.per_grams?"g":"0"}" aria-label="${esc(m.name)} ${m.per_grams?"grams":"quantity"}"><button class="b" data-a="inc" data-id="${m.id}" aria-label="More ${esc(m.name)}">+</button></div>`}).join("")}</div><div class="bar"><div class="two"><button class="gh" data-a="cancel">Cancel</button><button class="btn" id="conf" data-a="confirm"></button></div></div>`}
 function pay(){const t=cartTotal(),g=Number(S.given)||0;return head()+`<div class="card"><p class="h" style="text-align:center">AMOUNT TO PAY</p><div class="big">${rs(t)}</div><div class="seg">${["online","cash","credit"].map(k=>`<button class="${S.method===k?"on":""}" data-a="m" data-m="${k}">${k[0].toUpperCase()+k.slice(1)}</button>`).join("")}</div></div>`+(S.method==="cash"?`<div class="card"><label for="given" style="margin-top:0">Cash received</label><input id="given" class="f" inputmode="numeric" value="${S.given}" placeholder="e.g. 500" style="font:700 22px 'JetBrains Mono',monospace"><div style="text-align:center;margin-top:16px" id="chg">${chg(t,g)}</div></div>`:"")+`<div class="card" id="ncard" style="display:none"><label for="cname" style="margin-top:0">Customer name</label><input id="cname" class="f" value="${esc(S.cname)}" placeholder="Who will pay the rest later?"><p class="m" id="dueinfo" style="margin:10px 0 0"></p></div><div class="bar"><div class="two"><button class="gh" data-a="back">Edit order</button><button class="btn" id="done" data-a="done" disabled>Close payment</button></div></div>`}
-const chg=(t,g)=>!g?'<span class="mute">Enter the amount given</span>':g>=t?`<span class="m">RETURN TO CUSTOMER</span><div class="big" style="color:var(--ink)">${rs(g-t)}</div>`:`<span class="m">SHORT BY</span><div class="big" style="color:var(--ink)">${rs(t-g)}</div>`;
+const cgState=(t,g)=>{const due=g-t,typed=S.cgc!=="",n=Number(S.cgc),ok=typed&&n>=due&&n<=due+10;return{due,cg:ok?n:(S.cg===""?due:Number(S.cg)),bad:typed&&!ok}};
+const cgView=(t,g)=>{const {due,cg}=cgState(t,g),r=cg-due;return `<span class="m">RETURN TO CUSTOMER</span><div class="big" style="color:var(--ink)">${rs(cg)}</div>${r?`<p class="m" style="margin:10px 0 0">Rounded up from ${rs(due)} · shop loses ${rs(r)}</p>`:""}`};
+const cgChips=(t,g)=>{const {due,cg}=cgState(t,g),o=[...new Set([due,Math.ceil(due/5)*5,Math.ceil(due/10)*10])].filter(x=>x>=due&&x-due<=10).sort((p,q)=>p-q);return o.length>1?o.map(x=>`<button class="${x===cg?"btn":"gh"}" style="padding:9px 14px" data-a="cg" data-v="${x===due?"":x}">${rs(x)}${x===due?" exact":""}</button>`).join(""):""};
+const cgErr=(t,g)=>{const {due,bad}=cgState(t,g);return bad?`Other amount: ${rs(due)} to ${rs(due+10)}`:""};
+const chg=(t,g)=>{
+  if(!g)return '<span class="mute">Enter the amount given</span>';
+  if(g<t)return `<span class="m">SHORT BY</span><div class="big" style="color:var(--ink)">${rs(t-g)}</div>`;
+  return `<div id="cgview">${cgView(t,g)}</div><div id="cgchips" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px">${cgChips(t,g)}</div><div style="display:flex;justify-content:center;margin-top:10px"><input id="cgc" class="f" inputmode="numeric" placeholder="Other ₹" value="${esc(S.cgc)}" aria-label="Other change amount" style="width:130px;text-align:center;font:700 16px 'JetBrains Mono',monospace"></div><p class="m" id="cgerr" style="margin:8px 0 0;color:var(--amb)">${cgErr(t,g)}</p>`};
 const dueNow=()=>{const t=cartTotal(),g=Number(S.given)||0;return S.method==="credit"?t:(S.method==="cash"&&g>0&&g<t?t-g:0)};
 function upd(){const d=$("#done");if(!d)return;const t=cartTotal(),g=Number(S.given)||0,due=dueNow(),ok=S.method==="online"||(S.method==="cash"&&g>=t)||(due>0&&S.cname.trim());const nc=$("#ncard"),di=$("#dueinfo");if(!nc||!di)return;nc.style.display=due?"block":"none";di.textContent=due?`${rs(due)} will stay as a balance for ${S.cname.trim()||"this customer"}.`:"";d.disabled=!ok;d.textContent=due?(S.method==="credit"?"Close on credit":`Close with ${rs(due)} due`):"Close payment"}
 function done(){const b=nbL(S.last);return head()+`<div class="hero"><b>Payment closed</b><p>${b.no?"Bill #"+b.no:"Saving this bill…"} · ${rs(b.total)} by ${b.method}</p>${b.due?`<div class="big">${rs(b.due)} due</div><p style="text-align:center">from ${esc(b.customer)}</p>`:""}${b.change?`<div class="big">Return ${rs(b.change)}</div>`:""}<button class="btn" data-a="new">New customer</button></div><button class="gh" style="width:100%" data-a="home">Back to overview</button>`}
 function render(){
   if(!S.user){app.innerHTML=login();bn.textContent="";bindLogin();return}
   if(S.halted){app.innerHTML=stopped();banner();return}
-  app.innerHTML=({home,order,pay,done,buys:buysView})[S.view]();banner();
-  const pa=$("#pa");if(pa)pa.oninput=()=>{S.bamt=pa.value.replace(/\D/g,"");pa.value=S.bamt};const pn=$("#pn");if(pn)pn.oninput=()=>{S.bnote=pn.value};
+  app.innerHTML=({home,order,pay,done,buys:buysView,counter:counterView})[S.view]();banner();
+  const oc=$("#oc");if(oc)oc.oninput=()=>{S.oamt=oc.value.replace(/\D/g,"");oc.value=S.oamt};const pa=$("#pa");if(pa)pa.oninput=()=>{S.bamt=pa.value.replace(/\D/g,"");pa.value=S.bamt};const pn=$("#pn");if(pn)pn.oninput=()=>{S.bnote=pn.value};
   const si=$("#search");if(si)si.oninput=()=>{S.search=si.value;S.menu.forEach(m=>{const r=$("#r"+m.id);if(r)r.style.display=hit(m.name)?"":"none"});const nr=$("#nores");if(nr)nr.style.display=S.menu.some(m=>hit(m.name))?"none":"block"};
   document.querySelectorAll("[data-q]").forEach(i=>i.oninput=()=>setQ(i.dataset.q,parseInt(i.value.replace(/\D/g,""),10)||0,false));
-  const g=$("#given");if(g)g.oninput=()=>{S.given=g.value.replace(/\D/g,"");g.value=S.given;$("#chg").innerHTML=chg(cartTotal(),Number(S.given)||0);upd()};
+  const g=$("#given");if(g)g.oninput=()=>{S.given=g.value.replace(/\D/g,"");g.value=S.given;S.cg="";S.cgc="";$("#chg").innerHTML=chg(cartTotal(),Number(S.given)||0);upd()};
   const c=$("#cname");if(c)c.oninput=()=>{S.cname=c.value;upd()};
   sumBar();upd();
 }
@@ -254,29 +272,40 @@ app.onclick=e=>{
   if(a==="check")return status();
   if(a==="bill")return showBill(+el.dataset.i);
   if(a==="collect")return showCollect(id);
+  if(a==="counter"){S.view="counter";S.ctab="ov";S.bmsg="";S.oamt="";render();loadCounter();return}
+  if(a==="ctab"){S.ctab=el.dataset.t;S.bmsg="";render();return}
+  if(a==="saveopen"){
+    const o=S.cnt&&S.cnt.opening,v=parseInt(S.oamt!==""?S.oamt:(o?String(+o.amount):""),10);
+    if(isNaN(v)){S.bmsg="Enter the cash in the counter.";return render()}
+    if(o&&v!==+o.amount&&!confirm("Change today's opening cash from "+rs(+o.amount)+" to "+rs(v)+"?"))return;
+    S.bmsg="";el.disabled=true;
+    bcall("counter_open_set",{p_amount:v}).then(()=>{S.oamt="";note("Opening cash saved");return loadCounter()}).catch(()=>{}).finally(()=>{if(S.view==="counter")render()});
+    return;
+  }
   if(a==="buys"){S.view="buys";S.bmsg="";render();loadBuys();return}
   if(a==="addbuy"){
     const v=parseInt(S.bamt,10)||0;if(!v){S.bmsg="Enter the amount paid.";return render()}
     el.disabled=true;S.bmsg="";
-    bcall("purchase_add",{p_amount:v,p_note:S.bnote.trim()||null}).then(()=>{S.bamt="";S.bnote="";note("Purchase saved");return loadBuys()}).catch(()=>{}).finally(()=>{if(S.view==="buys")render()});
+    bcall("purchase_add",{p_amount:v,p_note:S.bnote.trim()||null}).then(()=>{S.bamt="";S.bnote="";note("Purchase saved");return Promise.all([loadBuys(),loadCounter()])}).catch(()=>{}).finally(()=>{if(S.view==="buys")render()});
     return;
   }
   if(a==="delbuy"){
     if(!confirm("Remove this purchase?"))return;
-    bcall("purchase_remove",{p_id:+id}).then(()=>{note("Purchase removed");return loadBuys()}).catch(()=>{}).finally(()=>{if(S.view==="buys")render()});
+    bcall("purchase_remove",{p_id:+id}).then(()=>{note("Purchase removed");return Promise.all([loadBuys(),loadCounter()])}).catch(()=>{}).finally(()=>{if(S.view==="buys")render()});
     return;
   }
   const step=S.menu.find(m=>m.id==id)?.per_grams?50:1;
   if(a==="inc")return setQ(id,(S.cart[id]||0)+step,true);
   if(a==="dec")return setQ(id,Math.max(0,(S.cart[id]||0)-step),true);
-  if(a==="new"){S.cart={};S.method=null;S.given="";S.cname="";S.search="";S.view="order"}
+  if(a==="new"){S.cart={};S.method=null;S.given="";S.cg="";S.cgc="";S.cname="";S.search="";S.view="order"}
   else if(a==="cancel"||a==="home"){S.cart={};S.view="home";loadHome()}
   else if(a==="confirm")S.view="pay";
   else if(a==="back")S.view="order";
-  else if(a==="m"){S.method=el.dataset.m;S.given=""}
+  else if(a==="m"){S.method=el.dataset.m;S.given="";S.cg="";S.cgc=""}
+  else if(a==="cg"){S.cg=el.dataset.v==="" ?"":+el.dataset.v;S.cgc="";render();upd();return}
   else if(a==="done"){
     const items=S.menu.filter(m=>S.cart[m.id]).map(m=>({id:m.id,name:m.name,price:+m.price,per:+m.per_grams||0,qty:S.cart[m.id]}));
-    const given=Number(S.given)||0,c=calc(items,S.method,given);
+    const given=Number(S.given)||0,c=calc(items,S.method,given,S.cg);
     const b={cid:uuid(),t:new Date().toISOString(),items,method:S.method,given,customer:c.due?S.cname.trim():"",...c};
     S.q.push(b);LS.set("queue",S.q);S.last=b;S.view="done";render();sync();return;
   }
